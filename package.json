@@ -1,0 +1,17 @@
+{
+  "name": "trust-ledger",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Trust ledger — local Go + Wails app for beneficiary income/expense reporting",
+  "scripts": {
+    "backlog:next-id": "node backlog/_scripts/next-id.js",
+    "backlog:create-item": "node backlog/_scripts/create-item.js",
+    "backlog:validate": "node backlog/_scripts/validate.js",
+    "backlog:validate:fix": "node backlog/_scripts/validate.js --fix",
+    "backlog:pm-report": "node backlog/_scripts/pm-report.js",
+    "backlog:backfill-effort-pillar": "node backlog/_scripts/backfill-effort-pillar.js",
+    "backlog:prepare-commit": "node backlog/_scripts/prepare-to-commit.js",
+    "backlog:move-item": "node backlog/_scripts/move-item.js",
+    "backlog:list-items": "node backlog/_scripts/list-items.js"
+  }
+}

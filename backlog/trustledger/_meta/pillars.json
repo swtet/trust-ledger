@@ -1,0 +1,9 @@
+{
+  "pillars": [
+    { "id": "ledger", "label": "Import, dedupe, classify, balances" },
+    { "id": "reporting", "label": "Period reports & saved report history" },
+    { "id": "workspace", "label": "Wails desktop UI" },
+    { "id": "platform", "label": "Go module, SQLite, packaging" },
+    { "id": "quality", "label": "Tests, fixtures, docs & hygiene" }
+  ]
+}

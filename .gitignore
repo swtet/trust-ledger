@@ -1,0 +1,31 @@
+# Build / deps
+node_modules/
+dist/
+bin/
+*.exe
+*.app
+build/
+frontend/dist/
+frontend/node_modules/
+
+# Local data
+*.db
+*.db-journal
+.env
+.env.local
+data/
+
+# Real brokerage exports (commit only sample-*.json fixtures)
+examples/*
+!examples/README.md
+!examples/sample-*.json
+
+# Backlog generated reports
+backlog/trustledger/_reports/*.md
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/
