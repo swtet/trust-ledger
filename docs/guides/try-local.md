@@ -44,5 +44,10 @@ Prefer **Reset all data** in the app over deleting the file by hand.
 
 ## Platform builds
 
-- **Windows (this machine):** `wails build` → `build/bin/TrustLedger.exe`
-- **macOS:** build on a Mac, or use GitHub Actions workflow `.github/workflows/build.yml` (darwin/universal artifact). Wails v2 cannot cross-compile macOS from Windows.
+CI (`.github/workflows/build.yml`) produces:
+
+- **Windows:** `windows/amd64` → `TrustLedger.exe`
+- **macOS:** `darwin/arm64` on `macos-latest` (Apple Silicon only — no older Intel/macOS-13 matrix)
+
+Local Windows: `wails build` → `build/bin/TrustLedger.exe`.  
+Wails v2 cannot cross-compile macOS from Windows; use CI or a Mac.
