@@ -59,6 +59,13 @@ func TestImportDedupeAndReport(t *testing.T) {
 	if totals.ExpenseCents <= 0 {
 		t.Fatalf("expected expenses, got %d", totals.ExpenseCents)
 	}
+	if totals.TransferCents <= 0 {
+		t.Fatalf("expected transfers, got %d", totals.TransferCents)
+	}
+	if totals.TotalExpenseCents != totals.ExpenseCents+totals.TransferCents {
+		t.Fatalf("total expenses %d != expense %d + transfer %d",
+			totals.TotalExpenseCents, totals.ExpenseCents, totals.TransferCents)
+	}
 	rep, err := st.SaveReport("YTD", "year", "2026-01-01", "2026-12-31", totals, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -67,8 +74,9 @@ func TestImportDedupeAndReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Income != totals.Income || got.Expenses != totals.Expenses {
-		t.Fatalf("saved snapshot mismatch")
+	if got.Income != totals.Income || got.Expenses != totals.TotalExpenses {
+		t.Fatalf("saved snapshot mismatch: income %q/%q expenses %q/%q",
+			got.Income, totals.Income, got.Expenses, totals.TotalExpenses)
 	}
 }
 

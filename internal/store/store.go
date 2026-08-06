@@ -22,13 +22,13 @@ type Store struct {
 }
 
 type ImportBatch struct {
-	ID           int64  `json:"id"`
-	Filename     string `json:"filename"`
-	FromDate     string `json:"fromDate"`
-	ToDate       string `json:"toDate"`
-	Inserted     int    `json:"inserted"`
-	Skipped      int    `json:"skipped"`
-	ImportedAt   string `json:"importedAt"`
+	ID         int64  `json:"id"`
+	Filename   string `json:"filename"`
+	FromDate   string `json:"fromDate"`
+	ToDate     string `json:"toDate"`
+	Inserted   int    `json:"inserted"`
+	Skipped    int    `json:"skipped"`
+	ImportedAt string `json:"importedAt"`
 }
 
 type BalanceSnapshot struct {
@@ -52,30 +52,34 @@ type Transaction struct {
 }
 
 type PeriodTotals struct {
-	FromDate     string `json:"fromDate"`
-	ToDate       string `json:"toDate"`
-	IncomeCents  int64  `json:"incomeCents"`
-	ExpenseCents int64  `json:"expenseCents"`
-	Income       string `json:"income"`
-	Expenses     string `json:"expenses"`
-	BalanceCents int64  `json:"balanceCents"`
-	Balance      string `json:"balance"`
-	BalanceAsOf  string `json:"balanceAsOf"`
-	TxnCount     int    `json:"txnCount"`
+	FromDate          string `json:"fromDate"`
+	ToDate            string `json:"toDate"`
+	IncomeCents       int64  `json:"incomeCents"`
+	ExpenseCents      int64  `json:"expenseCents"`
+	TransferCents     int64  `json:"transferCents"`
+	TotalExpenseCents int64  `json:"totalExpenseCents"`
+	Income            string `json:"income"`
+	Expenses          string `json:"expenses"`
+	Transfers         string `json:"transfers"`
+	TotalExpenses     string `json:"totalExpenses"`
+	BalanceCents      int64  `json:"balanceCents"`
+	Balance           string `json:"balance"`
+	BalanceAsOf       string `json:"balanceAsOf"`
+	TxnCount          int    `json:"txnCount"`
 }
 
 type SavedReport struct {
-	ID           int64  `json:"id"`
-	Title        string `json:"title"`
-	PeriodKind   string `json:"periodKind"`
-	FromDate     string `json:"fromDate"`
-	ToDate       string `json:"toDate"`
-	GeneratedAt  string `json:"generatedAt"`
-	Income       string `json:"income"`
-	Expenses     string `json:"expenses"`
-	Balance      string `json:"balance"`
-	BalanceAsOf  string `json:"balanceAsOf"`
-	PayloadJSON  string `json:"payloadJson,omitempty"`
+	ID          int64  `json:"id"`
+	Title       string `json:"title"`
+	PeriodKind  string `json:"periodKind"`
+	FromDate    string `json:"fromDate"`
+	ToDate      string `json:"toDate"`
+	GeneratedAt string `json:"generatedAt"`
+	Income      string `json:"income"`
+	Expenses    string `json:"expenses"`
+	Balance     string `json:"balance"`
+	BalanceAsOf string `json:"balanceAsOf"`
+	PayloadJSON string `json:"payloadJson,omitempty"`
 }
 
 // Open opens (or creates) the DB at path and migrates.
@@ -429,7 +433,7 @@ func (s *Store) PeriodTotals(from, to string) (*PeriodTotals, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var income, expense int64
+	var income, expense, transfer int64
 	count := 0
 	for rows.Next() {
 		var b string
@@ -442,11 +446,9 @@ func (s *Store) PeriodTotals(from, to string) (*PeriodTotals, error) {
 		case classify.Income:
 			income += amt
 		case classify.Expense:
-			if amt < 0 {
-				expense += -amt
-			} else {
-				expense += amt
-			}
+			expense += absCents(amt)
+		case classify.Transfer:
+			transfer += absCents(amt)
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -456,11 +458,16 @@ func (s *Store) PeriodTotals(from, to string) (*PeriodTotals, error) {
 	if err != nil {
 		return nil, err
 	}
+	totalExpense := expense + transfer
 	pt := &PeriodTotals{
 		FromDate: from, ToDate: to,
 		IncomeCents: income, ExpenseCents: expense,
-		Income: money.Format(money.Cents(income)), Expenses: money.Format(money.Cents(expense)),
-		TxnCount: count,
+		TransferCents: transfer, TotalExpenseCents: totalExpense,
+		Income:        money.Format(money.Cents(income)),
+		Expenses:      money.Format(money.Cents(expense)),
+		Transfers:     money.Format(money.Cents(transfer)),
+		TotalExpenses: money.Format(money.Cents(totalExpense)),
+		TxnCount:      count,
 	}
 	if bal != nil {
 		pt.BalanceCents = bal.AmountCents
@@ -484,7 +491,7 @@ func (s *Store) SaveReport(title, periodKind, from, to string, totals *PeriodTot
 	res, err := s.db.Exec(`
 INSERT INTO saved_reports(title, period_kind, from_date, to_date, generated_at, income_cents, expense_cents, balance_cents, balance_as_of, payload_json)
 VALUES(?,?,?,?,?,?,?,?,?,?)`,
-		title, periodKind, from, to, now, totals.IncomeCents, totals.ExpenseCents, totals.BalanceCents, totals.BalanceAsOf, string(payload),
+		title, periodKind, from, to, now, totals.IncomeCents, totals.TotalExpenseCents, totals.BalanceCents, totals.BalanceAsOf, string(payload),
 	)
 	if err != nil {
 		return nil, err
@@ -492,7 +499,7 @@ VALUES(?,?,?,?,?,?,?,?,?,?)`,
 	id, _ := res.LastInsertId()
 	return &SavedReport{
 		ID: id, Title: title, PeriodKind: periodKind, FromDate: from, ToDate: to, GeneratedAt: now,
-		Income: totals.Income, Expenses: totals.Expenses, Balance: totals.Balance, BalanceAsOf: totals.BalanceAsOf,
+		Income: totals.Income, Expenses: totals.TotalExpenses, Balance: totals.Balance, BalanceAsOf: totals.BalanceAsOf,
 		PayloadJSON: string(payload),
 	}, nil
 }
@@ -536,4 +543,11 @@ func (s *Store) CountTransactions() (int, error) {
 	var n int
 	err := s.db.QueryRow(`SELECT COUNT(1) FROM transactions`).Scan(&n)
 	return n, err
+}
+
+func absCents(amt int64) int64 {
+	if amt < 0 {
+		return -amt
+	}
+	return amt
 }

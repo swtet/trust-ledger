@@ -35,6 +35,49 @@ function esc(s) {
     .replaceAll('"', '&quot;')
 }
 
+/** Expenses / Transfers / Total rollup inside one stat surface. */
+function expenseRollupHTML(totals, label) {
+  const t = totals || {}
+  const hasRollup = t.transfers != null || t.totalExpenses != null || t.transferCents != null
+  if (!hasRollup) {
+    return `
+      <div class="stat">
+        <div class="label">${esc(label)}</div>
+        <div class="value debit">${esc(t.expenses || '$0.00')}</div>
+      </div>`
+  }
+  return `
+    <div class="stat">
+      <div class="label">${esc(label)}</div>
+      <div class="stat-breakdown">
+        <div class="stat-breakdown-row">
+          <span>Expenses</span>
+          <span class="debit">${esc(t.expenses || '$0.00')}</span>
+        </div>
+        <div class="stat-breakdown-row">
+          <span>Transfers</span>
+          <span class="debit">${esc(t.transfers || '$0.00')}</span>
+        </div>
+        <div class="stat-breakdown-row total">
+          <span>Total</span>
+          <span class="debit">${esc(t.totalExpenses || t.expenses || '$0.00')}</span>
+        </div>
+      </div>
+    </div>`
+}
+
+function parseSavedTotals(rep) {
+  if (!rep?.payloadJson) {
+    return { expenses: rep?.expenses, income: rep?.income }
+  }
+  try {
+    const payload = JSON.parse(rep.payloadJson)
+    return payload?.totals || { expenses: rep.expenses, income: rep.income }
+  } catch {
+    return { expenses: rep.expenses, income: rep.income }
+  }
+}
+
 async function render() {
   appEl.innerHTML = `
     <nav>
@@ -85,10 +128,7 @@ async function renderDashboard(main) {
         <div class="label">YTD income</div>
         <div class="value credit">${esc(ytd.income || '$0.00')}</div>
       </div>
-      <div class="stat">
-        <div class="label">YTD expenses</div>
-        <div class="value debit">${esc(ytd.expenses || '$0.00')}</div>
-      </div>
+      ${expenseRollupHTML(ytd, 'YTD expenses')}
     </div>
     <h2>Trust name</h2>
     <div class="row">
@@ -331,13 +371,14 @@ async function renderReports(main) {
     el.querySelectorAll('button[data-id]').forEach((b) => {
       b.onclick = async () => {
         const rep = await GetSavedReport(Number(b.dataset.id))
+        const totals = parseSavedTotals(rep)
         document.getElementById('previewBox').innerHTML = `
           <div class="panel">
             <strong>${esc(rep.title)}</strong>
             <p class="muted">Saved ${esc(rep.generatedAt)} · snapshot (not live recompute)</p>
             <div class="stats">
               <div class="stat"><div class="label">Income</div><div class="value credit">${esc(rep.income)}</div></div>
-              <div class="stat"><div class="label">Expenses</div><div class="value debit">${esc(rep.expenses)}</div></div>
+              ${expenseRollupHTML(totals, 'Expenses')}
               <div class="stat"><div class="label">Balance${rep.balanceAsOf ? ` as of ${esc(rep.balanceAsOf)}` : ''}</div><div class="value">${esc(rep.balance)}</div></div>
             </div>
           </div>`
@@ -351,7 +392,7 @@ async function renderReports(main) {
       <div class="panel">
         <div class="stats">
           <div class="stat"><div class="label">Income</div><div class="value credit">${esc(t.income)}</div></div>
-          <div class="stat"><div class="label">Expenses</div><div class="value debit">${esc(t.expenses)}</div></div>
+          ${expenseRollupHTML(t, 'Expenses')}
           <div class="stat"><div class="label">Balance</div><div class="value">${esc(t.balance)}</div></div>
         </div>
         <p class="muted">${esc(t.txnCount)} transactions in range</p>

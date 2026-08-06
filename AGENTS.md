@@ -18,7 +18,7 @@ Helix scratchpad (optional): `research/personal/ledger-app/` (points here).
 | Topic | Default |
 |-------|---------|
 | Trust display name | Configurable in-app; default **Living Trust** |
-| `Journal` actions | **Transfer** — exclude from expense totals |
+| `Journal` actions | **Transfer** — shown as a separate expense rollup line; included in **total** expenses |
 | Account balance on import | **Always optional** |
 | Report storage | **SQLite only** (no reports folder) |
 | UI | **Wails**; single bundled `.exe` / `.app` |
