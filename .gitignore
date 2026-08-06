@@ -1,14 +1,10 @@
 # Build / deps
 node_modules/
-dist/
-bin/
+frontend/node_modules/
+frontend/dist/
+build/bin/
 *.exe
 *.app
-build/
-frontend/dist/
-frontend/node_modules/
-
-# Local data
 *.db
 *.db-journal
 .env
@@ -29,9 +25,3 @@ Thumbs.db
 *.log
 .idea/
 .vscode/
-
-build/bin
-frontend/dist
-frontend/node_modules
-node_modules
-
