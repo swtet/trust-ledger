@@ -18,12 +18,10 @@ jobs:
           - os: windows-latest
             platform: windows/amd64
             artifact: TrustLedger-windows-amd64
-          - os: macos-14
+          # Single macOS target — Apple Silicon; avoids deprecated macos-13 queue
+          - os: macos-latest
             platform: darwin/arm64
             artifact: TrustLedger-darwin-arm64
-          - os: macos-13
-            platform: darwin/amd64
-            artifact: TrustLedger-darwin-amd64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
