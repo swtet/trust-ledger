@@ -293,6 +293,66 @@ func (s *Store) ListImports() ([]ImportBatch, error) {
 	return out, rows.Err()
 }
 
+// LatestImport returns the most recent import batch, or nil if none.
+func (s *Store) LatestImport() (*ImportBatch, error) {
+	row := s.db.QueryRow(`SELECT id, filename, from_date, to_date, inserted, skipped, imported_at FROM import_batches ORDER BY id DESC LIMIT 1`)
+	var b ImportBatch
+	err := row.Scan(&b.ID, &b.Filename, &b.FromDate, &b.ToDate, &b.Inserted, &b.Skipped, &b.ImportedAt)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
+// UndoImport deletes transactions inserted by the batch, then the batch row.
+// Balance snapshots and saved reports are left unchanged.
+func (s *Store) UndoImport(batchID int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(1) FROM import_batches WHERE id = ?`, batchID).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("import batch %d not found", batchID)
+	}
+	if _, err := tx.Exec(`DELETE FROM transactions WHERE import_batch_id = ?`, batchID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM import_batches WHERE id = ?`, batchID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ResetAll truncates ledger data and restores default settings (keeps schema).
+func (s *Store) ResetAll() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, q := range []string{
+		`DELETE FROM transactions`,
+		`DELETE FROM import_batches`,
+		`DELETE FROM balance_snapshots`,
+		`DELETE FROM saved_reports`,
+		`DELETE FROM settings`,
+		`INSERT INTO settings(key, value) VALUES('trust_name', 'Living Trust')`,
+	} {
+		if _, err := tx.Exec(q); err != nil {
+			return fmt.Errorf("reset: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *Store) LatestBalance() (*BalanceSnapshot, error) {
 	row := s.db.QueryRow(`SELECT id, as_of, amount_cents, COALESCE(note,''), created_at FROM balance_snapshots ORDER BY as_of DESC, id DESC LIMIT 1`)
 	var b BalanceSnapshot

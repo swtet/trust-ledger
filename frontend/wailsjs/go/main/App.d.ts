@@ -10,3 +10,5 @@ export function PreviewImportPath(arg1:string):Promise<any>;
 export function SavePeriodReport(arg1:string,arg2:string,arg3:string,arg4:string):Promise<any>;
 export function SetBalance(arg1:string,arg2:string,arg3:string):Promise<void>;
 export function SetTrustName(arg1:string):Promise<void>;
+export function UndoLastImport():Promise<any>;
+export function ResetDatabase():Promise<void>;

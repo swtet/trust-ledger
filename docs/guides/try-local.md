@@ -30,9 +30,19 @@ wails dev
 4. **Dashboard** — YTD income/expenses; set balance if you skipped it on import
 5. Re-import the same file — should show **0 new** / all skipped
 6. **Reports** → Preview a date range → **Save report** → Open from history
+7. **Undo last import** (Import screen) — removes only the newest batch’s rows
+8. **Reset all data** (Dashboard → Danger zone) — full wipe for a clean slate
 
 ## Data location
 
-SQLite DB (Windows): `%AppData%\trust-ledger\trust-ledger.db`
+| OS | SQLite path |
+|----|-------------|
+| Windows | `%AppData%\trust-ledger\trust-ledger.db` |
+| macOS | `~/Library/Application Support/trust-ledger/trust-ledger.db` |
 
-Delete that file to reset.
+Prefer **Reset all data** in the app over deleting the file by hand.
+
+## Platform builds
+
+- **Windows (this machine):** `wails build` → `build/bin/TrustLedger.exe`
+- **macOS:** build on a Mac, or use GitHub Actions workflow `.github/workflows/build.yml` (darwin/universal artifact). Wails v2 cannot cross-compile macOS from Windows.

@@ -174,6 +174,32 @@ func (a *App) ListImports() ([]store.ImportBatch, error) {
 	return a.store.ListImports()
 }
 
+// UndoLastImport removes the newest import batch and its transactions.
+func (a *App) UndoLastImport() (*store.ImportBatch, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	latest, err := a.store.LatestImport()
+	if err != nil {
+		return nil, err
+	}
+	if latest == nil {
+		return nil, fmt.Errorf("no imports to undo")
+	}
+	if err := a.store.UndoImport(latest.ID); err != nil {
+		return nil, err
+	}
+	return latest, nil
+}
+
+// ResetDatabase wipes all ledger data and restores defaults.
+func (a *App) ResetDatabase() error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	return a.store.ResetAll()
+}
+
 func (a *App) SetBalance(amount, asOf, note string) error {
 	if err := a.requireStore(); err != nil {
 		return err

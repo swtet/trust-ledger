@@ -37,3 +37,9 @@ export function SetBalance(arg1, arg2, arg3) {
 export function SetTrustName(arg1) {
   return window['go']['main']['App']['SetTrustName'](arg1);
 }
+export function UndoLastImport() {
+  return window['go']['main']['App']['UndoLastImport']();
+}
+export function ResetDatabase() {
+  return window['go']['main']['App']['ResetDatabase']();
+}

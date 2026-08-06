@@ -12,6 +12,8 @@ import {
   GetSavedReport,
   SetBalance,
   SetTrustName,
+  UndoLastImport,
+  ResetDatabase,
 } from '../wailsjs/go/main/App.js'
 
 const appEl = document.getElementById('app')
@@ -99,6 +101,11 @@ async function renderDashboard(main) {
       <label>As of<input id="balAsOf" placeholder="YYYY-MM-DD" /></label>
       <button type="button" class="primary" id="saveBal">Save balance</button>
     </div>
+    <h2>Danger zone</h2>
+    <p class="muted">Wipes transactions, imports, balances, and saved reports. Trust name resets to Living Trust.</p>
+    <div class="row">
+      <button type="button" class="danger" id="resetDb">Reset all data…</button>
+    </div>
     ${st.transactionCount === 0 ? `<div class="empty">No transactions yet. Go to <strong>Import</strong> and load <code>examples/sample-brokerage-transactions.json</code>.</div>` : ''}
   `
   document.getElementById('saveName').onclick = async () => {
@@ -125,6 +132,20 @@ async function renderDashboard(main) {
       await render()
     }
   }
+  document.getElementById('resetDb').onclick = async () => {
+    const ok = window.confirm(
+      'Reset ALL local data?\n\nThis deletes transactions, import history, balances, and saved reports. This cannot be undone.',
+    )
+    if (!ok) return
+    error = ''
+    try {
+      await ResetDatabase()
+      await render()
+    } catch (e) {
+      error = e?.message || String(e)
+      await render()
+    }
+  }
 }
 
 async function renderImport(main) {
@@ -135,7 +156,9 @@ async function renderImport(main) {
     ${error ? `<div class="error">${esc(error)}</div>` : ''}
     <div class="row">
       <button type="button" class="primary" id="pick">Choose JSON file…</button>
+      <button type="button" class="secondary" id="undoLast" ${history?.length ? '' : 'disabled'}>Undo last import</button>
     </div>
+    <p class="muted">Undo removes only the newest import’s transactions. Account balance snapshots are kept.</p>
     <div id="preview"></div>
     <h2>Import history</h2>
     ${historyTable(history)}
@@ -157,6 +180,25 @@ async function renderImport(main) {
       error = e?.message || String(e)
       importPreview = null
       await render()
+    }
+  }
+  const undoBtn = document.getElementById('undoLast')
+  if (undoBtn && !undoBtn.disabled) {
+    undoBtn.onclick = async () => {
+      const latest = history[0]
+      const ok = window.confirm(
+        `Undo last import?\n\nFile: ${latest.filename}\nInserted: ${latest.inserted}\n\nBalance snapshots are not removed.`,
+      )
+      if (!ok) return
+      error = ''
+      try {
+        await UndoLastImport()
+        importPreview = null
+        await render()
+      } catch (e) {
+        error = e?.message || String(e)
+        await render()
+      }
     }
   }
 }

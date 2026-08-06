@@ -72,4 +72,77 @@ func TestImportDedupeAndReport(t *testing.T) {
 	}
 }
 
+func TestUndoLastImportAndReset(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "t.db")
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	data, err := os.ReadFile(filepath.Join("..", "..", "examples", "sample-brokerage-transactions.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, txns, err := importdata.ParseJSON(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CommitImport("a.json", header, txns[:5], "", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CommitImport("b.json", header, txns[5:10], "", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	n, _ := st.CountTransactions()
+	if n != 10 {
+		t.Fatalf("want 10 txns, got %d", n)
+	}
+	latest, err := st.LatestImport()
+	if err != nil || latest == nil {
+		t.Fatalf("latest: %v %#v", err, latest)
+	}
+	if latest.Filename != "b.json" {
+		t.Fatalf("latest filename %s", latest.Filename)
+	}
+	if err := st.UndoImport(latest.ID); err != nil {
+		t.Fatal(err)
+	}
+	n, _ = st.CountTransactions()
+	if n != 5 {
+		t.Fatalf("after undo want 5, got %d", n)
+	}
+	// re-import b rows should work
+	if _, err := st.CommitImport("b.json", header, txns[5:10], "", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	n, _ = st.CountTransactions()
+	if n != 10 {
+		t.Fatalf("after re-import want 10, got %d", n)
+	}
+	if _, err := st.SaveReport("t", "custom", "2026-01-01", "2026-12-31", &PeriodTotals{Income: "$1", Expenses: "$1"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ResetAll(); err != nil {
+		t.Fatal(err)
+	}
+	n, _ = st.CountTransactions()
+	if n != 0 {
+		t.Fatalf("after reset want 0 txns, got %d", n)
+	}
+	imps, _ := st.ListImports()
+	if len(imps) != 0 {
+		t.Fatalf("after reset want 0 imports")
+	}
+	reps, _ := st.ListSavedReports()
+	if len(reps) != 0 {
+		t.Fatalf("after reset want 0 reports")
+	}
+	name, _ := st.TrustName()
+	if name != "Living Trust" {
+		t.Fatalf("trust name %q", name)
+	}
+}
+
 func int64Ptr(v int64) *int64 { return &v }
