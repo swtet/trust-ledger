@@ -19,7 +19,8 @@ Helix scratchpad (optional): `research/personal/ledger-app/` (points here).
 |-------|---------|
 | Trust display name | Configurable in-app; default **Living Trust** |
 | `Journal` actions | **Transfer** — shown as a separate expense rollup line; included in **total** expenses |
-| `Funds Received` | **Contribution** (external inflow) — reported separately from income; `Auto S1 Credit` excluded |
+| `Funds Received` | **Contribution** (lifetime external inflow) — reported separately from income; `Auto S1 Credit` excluded |
+| Summary order | Contributions → Income → Expenses → Balance (dashboard and reports) |
 | Account balance on import | **Always optional** |
 | Report storage | **SQLite only** (no reports folder) |
 | UI | **Wails**; single bundled `.exe` / `.app` |

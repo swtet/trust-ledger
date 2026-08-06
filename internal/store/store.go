@@ -472,7 +472,7 @@ func (s *Store) PeriodTotals(from, to string) (*PeriodTotals, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var income, contribution, expense, transfer int64
+	var income, expense, transfer int64
 	count := 0
 	for rows.Next() {
 		var b string
@@ -484,8 +484,6 @@ func (s *Store) PeriodTotals(from, to string) (*PeriodTotals, error) {
 		switch classify.Bucket(b) {
 		case classify.Income:
 			income += amt
-		case classify.Inflow:
-			contribution += amt
 		case classify.Expense:
 			expense += absCents(amt)
 		case classify.Transfer:
@@ -493,6 +491,11 @@ func (s *Store) PeriodTotals(from, to string) (*PeriodTotals, error) {
 		}
 	}
 	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Contributions are always lifetime (external capital into the trust), not period-scoped.
+	contribution, err := s.lifetimeContributionCents()
+	if err != nil {
 		return nil, err
 	}
 	bal, err := s.LatestBalance()
@@ -592,4 +595,21 @@ func absCents(amt int64) int64 {
 		return -amt
 	}
 	return amt
+}
+
+func (s *Store) lifetimeContributionCents() (int64, error) {
+	rows, err := s.db.Query(`SELECT amount_cents FROM transactions WHERE bucket = ?`, string(classify.Inflow))
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var total int64
+	for rows.Next() {
+		var amt int64
+		if err := rows.Scan(&amt); err != nil {
+			return 0, err
+		}
+		total += amt
+	}
+	return total, rows.Err()
 }

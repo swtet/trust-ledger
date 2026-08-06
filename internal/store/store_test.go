@@ -62,6 +62,14 @@ func TestImportDedupeAndReport(t *testing.T) {
 	if totals.ContributionCents != 1_000_000 { // sample $10,000.00
 		t.Fatalf("contribution cents=%d want 1000000 (Auto S1 Credit must not be included)", totals.ContributionCents)
 	}
+	// Contributions stay lifetime even when the period starts after the contribution date.
+	narrow, err := st.PeriodTotals("2026-07-01", "2026-12-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if narrow.ContributionCents != totals.ContributionCents {
+		t.Fatalf("lifetime contributions in narrow period=%d want %d", narrow.ContributionCents, totals.ContributionCents)
+	}
 	if totals.ExpenseCents <= 0 {
 		t.Fatalf("expected expenses, got %d", totals.ExpenseCents)
 	}

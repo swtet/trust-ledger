@@ -66,6 +66,29 @@ function expenseRollupHTML(totals, label) {
     </div>`
 }
 
+/** Shared summary order: Contributions → Income → Expenses → Balance. */
+function summaryStatsHTML(totals, balanceAmount, balanceAsOf) {
+  const t = totals || {}
+  const balLabel = balanceAsOf ? `Balance (as of ${esc(balanceAsOf)})` : 'Balance'
+  const balValue = balanceAmount != null && balanceAmount !== '' ? balanceAmount : (t.balance || '—')
+  return `
+    <div class="stats">
+      <div class="stat">
+        <div class="label">Contributions</div>
+        <div class="value credit">${esc(t.contributions || '$0.00')}</div>
+      </div>
+      <div class="stat">
+        <div class="label">Income</div>
+        <div class="value credit">${esc(t.income || '$0.00')}</div>
+      </div>
+      ${expenseRollupHTML(t, 'Expenses')}
+      <div class="stat">
+        <div class="label">${balLabel}</div>
+        <div class="value">${esc(balValue)}</div>
+      </div>
+    </div>`
+}
+
 function parseSavedTotals(rep) {
   if (!rep?.payloadJson) {
     return { expenses: rep?.expenses, income: rep?.income }
@@ -119,21 +142,7 @@ async function renderDashboard(main) {
     <h1>${esc(st.trustName || 'Living Trust')}</h1>
     <p class="muted">Local DB: ${esc(st.dbPath)} · ${esc(st.transactionCount)} transactions</p>
     ${error ? `<div class="error">${esc(error)}</div>` : ''}
-    <div class="stats">
-      <div class="stat">
-        <div class="label">Account balance${bal ? ` (as of ${esc(bal.asOf)})` : ''}</div>
-        <div class="value">${esc(bal ? bal.amount : '—')}</div>
-      </div>
-      <div class="stat">
-        <div class="label">YTD income</div>
-        <div class="value credit">${esc(ytd.income || '$0.00')}</div>
-      </div>
-      <div class="stat">
-        <div class="label">YTD contributions</div>
-        <div class="value credit">${esc(ytd.contributions || '$0.00')}</div>
-      </div>
-      ${expenseRollupHTML(ytd, 'YTD expenses')}
-    </div>
+    ${summaryStatsHTML(ytd, bal ? bal.amount : '—', bal ? bal.asOf : '')}
     <h2>Trust name</h2>
     <div class="row">
       <label>Display name<input id="trustName" value="${esc(st.trustName || '')}" /></label>
@@ -380,12 +389,7 @@ async function renderReports(main) {
           <div class="panel">
             <strong>${esc(rep.title)}</strong>
             <p class="muted">Saved ${esc(rep.generatedAt)} · snapshot (not live recompute)</p>
-            <div class="stats">
-              <div class="stat"><div class="label">Income</div><div class="value credit">${esc(rep.income)}</div></div>
-              <div class="stat"><div class="label">Contributions</div><div class="value credit">${esc(totals.contributions || '$0.00')}</div></div>
-              ${expenseRollupHTML(totals, 'Expenses')}
-              <div class="stat"><div class="label">Balance${rep.balanceAsOf ? ` as of ${esc(rep.balanceAsOf)}` : ''}</div><div class="value">${esc(rep.balance)}</div></div>
-            </div>
+            ${summaryStatsHTML(totals, rep.balance, rep.balanceAsOf)}
           </div>`
       }
     })
@@ -395,13 +399,8 @@ async function renderReports(main) {
     const t = await GetPeriodTotals(document.getElementById('from').value, document.getElementById('to').value)
     document.getElementById('previewBox').innerHTML = `
       <div class="panel">
-        <div class="stats">
-          <div class="stat"><div class="label">Income</div><div class="value credit">${esc(t.income)}</div></div>
-          <div class="stat"><div class="label">Contributions</div><div class="value credit">${esc(t.contributions || '$0.00')}</div></div>
-          ${expenseRollupHTML(t, 'Expenses')}
-          <div class="stat"><div class="label">Balance</div><div class="value">${esc(t.balance)}</div></div>
-        </div>
-        <p class="muted">${esc(t.txnCount)} transactions in range</p>
+        ${summaryStatsHTML(t, t.balance, t.balanceAsOf)}
+        <p class="muted">${esc(t.txnCount)} transactions in range · contributions are lifetime</p>
       </div>`
   }
   document.getElementById('save').onclick = async () => {
