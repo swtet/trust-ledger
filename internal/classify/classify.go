@@ -23,8 +23,12 @@ func Classify(action string) Bucket {
 		return Transfer
 	case "Buy":
 		return Buy
-	case "Funds Received", "Auto S1 Credit":
+	case "Funds Received":
+		// External money into the trust (contributions) — not trust-generated income.
 		return Inflow
+	case "Auto S1 Credit":
+		// Other cash credit; not reported as contributions.
+		return Other
 	default:
 		return Other
 	}

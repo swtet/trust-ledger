@@ -1,6 +1,6 @@
 # Agent instructions (trust-ledger)
 
-Local **Go + Wails** desktop app for a living trust: import Schwab-style JSON transactions, reconcile/dedupe, report **income (credits)**, **expenses (debits)**, and **current account balance** (manual). Saved reports live in **embedded SQLite**. Audience: two people on current Windows/macOS.
+Local **Go + Wails** desktop app for a living trust: import Schwab-style JSON transactions, reconcile/dedupe, report **income**, **external contributions**, **expenses (debits)**, and **current account balance** (manual). Saved reports live in **embedded SQLite**. Audience: two people on current Windows/macOS.
 
 **Not** a Lyo module — standalone Helix product clone under `source/trust-ledger`.
 
@@ -19,6 +19,7 @@ Helix scratchpad (optional): `research/personal/ledger-app/` (points here).
 |-------|---------|
 | Trust display name | Configurable in-app; default **Living Trust** |
 | `Journal` actions | **Transfer** — shown as a separate expense rollup line; included in **total** expenses |
+| `Funds Received` | **Contribution** (external inflow) — reported separately from income; `Auto S1 Credit` excluded |
 | Account balance on import | **Always optional** |
 | Report storage | **SQLite only** (no reports folder) |
 | UI | **Wails**; single bundled `.exe` / `.app` |

@@ -128,6 +128,10 @@ async function renderDashboard(main) {
         <div class="label">YTD income</div>
         <div class="value credit">${esc(ytd.income || '$0.00')}</div>
       </div>
+      <div class="stat">
+        <div class="label">YTD contributions</div>
+        <div class="value credit">${esc(ytd.contributions || '$0.00')}</div>
+      </div>
       ${expenseRollupHTML(ytd, 'YTD expenses')}
     </div>
     <h2>Trust name</h2>
@@ -378,6 +382,7 @@ async function renderReports(main) {
             <p class="muted">Saved ${esc(rep.generatedAt)} · snapshot (not live recompute)</p>
             <div class="stats">
               <div class="stat"><div class="label">Income</div><div class="value credit">${esc(rep.income)}</div></div>
+              <div class="stat"><div class="label">Contributions</div><div class="value credit">${esc(totals.contributions || '$0.00')}</div></div>
               ${expenseRollupHTML(totals, 'Expenses')}
               <div class="stat"><div class="label">Balance${rep.balanceAsOf ? ` as of ${esc(rep.balanceAsOf)}` : ''}</div><div class="value">${esc(rep.balance)}</div></div>
             </div>
@@ -392,6 +397,7 @@ async function renderReports(main) {
       <div class="panel">
         <div class="stats">
           <div class="stat"><div class="label">Income</div><div class="value credit">${esc(t.income)}</div></div>
+          <div class="stat"><div class="label">Contributions</div><div class="value credit">${esc(t.contributions || '$0.00')}</div></div>
           ${expenseRollupHTML(t, 'Expenses')}
           <div class="stat"><div class="label">Balance</div><div class="value">${esc(t.balance)}</div></div>
         </div>

@@ -55,10 +55,12 @@ type PeriodTotals struct {
 	FromDate          string `json:"fromDate"`
 	ToDate            string `json:"toDate"`
 	IncomeCents       int64  `json:"incomeCents"`
+	ContributionCents int64  `json:"contributionCents"`
 	ExpenseCents      int64  `json:"expenseCents"`
 	TransferCents     int64  `json:"transferCents"`
 	TotalExpenseCents int64  `json:"totalExpenseCents"`
 	Income            string `json:"income"`
+	Contributions     string `json:"contributions"`
 	Expenses          string `json:"expenses"`
 	Transfers         string `json:"transfers"`
 	TotalExpenses     string `json:"totalExpenses"`
@@ -161,7 +163,44 @@ CREATE TABLE IF NOT EXISTS settings (
 INSERT OR IGNORE INTO settings(key, value) VALUES('trust_name', 'Living Trust');
 INSERT OR IGNORE INTO meta(key, value) VALUES('schema_version', '1');
 `)
-	return err
+	if err != nil {
+		return err
+	}
+	return s.reclassifyBuckets()
+}
+
+// reclassifyBuckets refreshes bucket from Action so classify rule changes apply to existing rows.
+func (s *Store) reclassifyBuckets() error {
+	rows, err := s.db.Query(`SELECT id, action, bucket FROM transactions`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type row struct {
+		id     int64
+		action string
+		bucket string
+	}
+	var updates []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.action, &r.bucket); err != nil {
+			return err
+		}
+		want := string(classify.Classify(r.action))
+		if r.bucket != want {
+			updates = append(updates, row{id: r.id, action: r.action, bucket: want})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, u := range updates {
+		if _, err := s.db.Exec(`UPDATE transactions SET bucket = ? WHERE id = ?`, u.bucket, u.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // PreviewImport returns how many rows would be new vs duplicates.
@@ -433,7 +472,7 @@ func (s *Store) PeriodTotals(from, to string) (*PeriodTotals, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var income, expense, transfer int64
+	var income, contribution, expense, transfer int64
 	count := 0
 	for rows.Next() {
 		var b string
@@ -445,6 +484,8 @@ func (s *Store) PeriodTotals(from, to string) (*PeriodTotals, error) {
 		switch classify.Bucket(b) {
 		case classify.Income:
 			income += amt
+		case classify.Inflow:
+			contribution += amt
 		case classify.Expense:
 			expense += absCents(amt)
 		case classify.Transfer:
@@ -461,9 +502,10 @@ func (s *Store) PeriodTotals(from, to string) (*PeriodTotals, error) {
 	totalExpense := expense + transfer
 	pt := &PeriodTotals{
 		FromDate: from, ToDate: to,
-		IncomeCents: income, ExpenseCents: expense,
-		TransferCents: transfer, TotalExpenseCents: totalExpense,
+		IncomeCents: income, ContributionCents: contribution,
+		ExpenseCents: expense, TransferCents: transfer, TotalExpenseCents: totalExpense,
 		Income:        money.Format(money.Cents(income)),
+		Contributions: money.Format(money.Cents(contribution)),
 		Expenses:      money.Format(money.Cents(expense)),
 		Transfers:     money.Format(money.Cents(transfer)),
 		TotalExpenses: money.Format(money.Cents(totalExpense)),
