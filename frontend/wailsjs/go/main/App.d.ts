@@ -1,0 +1,12 @@
+export function CommitImport(arg1:string,arg2:string,arg3:string,arg4:string):Promise<any>;
+export function GetPeriodTotals(arg1:string,arg2:string):Promise<any>;
+export function GetSavedReport(arg1:number):Promise<any>;
+export function GetStatus():Promise<Record<string, any>>;
+export function ListImports():Promise<Array<any>>;
+export function ListSavedReports():Promise<Array<any>>;
+export function ListTransactions(arg1:string,arg2:string,arg3:string):Promise<Array<any>>;
+export function PickImportFile():Promise<string>;
+export function PreviewImportPath(arg1:string):Promise<any>;
+export function SavePeriodReport(arg1:string,arg2:string,arg3:string,arg4:string):Promise<any>;
+export function SetBalance(arg1:string,arg2:string,arg3:string):Promise<void>;
+export function SetTrustName(arg1:string):Promise<void>;

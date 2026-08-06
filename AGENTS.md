@@ -31,7 +31,7 @@ Helix scratchpad (optional): `research/personal/ledger-app/` (points here).
 | Module id | **`trustledger`** |
 | Backlog root | `backlog/trustledger/` |
 | Index | [backlog/README.md](backlog/README.md) |
-| Program epic | [epic-001](backlog/trustledger/01-design-refinement/epic-001-trust-ledger-mvp.md) |
+| Program epic | [epic-001](backlog/trustledger/04-done/epic-001-trust-ledger-mvp.md) (MVP delivered) |
 
 **Helix:** from Helix workspace root:
 

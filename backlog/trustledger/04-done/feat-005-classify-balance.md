@@ -1,5 +1,5 @@
 ---
-status: refinement-in-progress
+status: done
 title: "Classify income/expenses + account balance snapshots"
 type: feature
 priority: high
@@ -10,6 +10,8 @@ labels: [classify, balance]
 parent: epic-001
 phase: 4
 blocked: false
+plan_ready_basis: shaped
+plan_ready_verified_at: 2026-08-06
 last_updated: 2026-08-06
 ---
 
@@ -42,3 +44,9 @@ Unknown actions → Other; must not fail import.
 ## Change Log
 
 - 2026-08-06: Seeded
+
+
+## Agent Implementation Plan
+
+Delivered as part of autonomous MVP arc (epic-001). See docs/project-history/trustledger/2026-08-06_epic-001.md and source tree.
+- 2026-08-06: Autonomous delivery — implemented and closed

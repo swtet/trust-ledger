@@ -4,6 +4,9 @@
   "private": true,
   "description": "Trust ledger — local Go + Wails app for beneficiary income/expense reporting",
   "scripts": {
+    "test": "go test ./...",
+    "dev": "wails dev",
+    "build": "wails build",
     "backlog:next-id": "node backlog/_scripts/next-id.js",
     "backlog:create-item": "node backlog/_scripts/create-item.js",
     "backlog:validate": "node backlog/_scripts/validate.js",

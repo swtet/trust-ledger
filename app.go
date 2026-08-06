@@ -1,0 +1,233 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"trustledger/internal/importdata"
+	"trustledger/internal/money"
+	"trustledger/internal/store"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+// App is the Wails-bound application.
+type App struct {
+	ctx  context.Context
+	store *store.Store
+	dbPath string
+}
+
+func NewApp() *App {
+	return &App{}
+}
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		dir = "."
+	}
+	dataDir := filepath.Join(dir, "trust-ledger")
+	_ = os.MkdirAll(dataDir, 0o755)
+	a.dbPath = filepath.Join(dataDir, "trust-ledger.db")
+	st, err := store.Open(a.dbPath)
+	if err != nil {
+		runtime.LogError(ctx, "open store: "+err.Error())
+		return
+	}
+	a.store = st
+}
+
+func (a *App) shutdown(ctx context.Context) {
+	if a.store != nil {
+		_ = a.store.Close()
+	}
+}
+
+func (a *App) requireStore() error {
+	if a.store == nil {
+		return fmt.Errorf("database not open")
+	}
+	return nil
+}
+
+// GetStatus returns dashboard basics.
+func (a *App) GetStatus() (map[string]any, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	name, _ := a.store.TrustName()
+	n, _ := a.store.CountTransactions()
+	bal, _ := a.store.LatestBalance()
+	y := time.Now().Year()
+	from := fmt.Sprintf("%d-01-01", y)
+	to := time.Now().Format("2006-01-02")
+	totals, err := a.store.PeriodTotals(from, to)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{
+		"trustName":        name,
+		"dbPath":           a.dbPath,
+		"transactionCount": n,
+		"ytd":              totals,
+	}
+	if bal != nil {
+		out["balance"] = bal
+	}
+	return out, nil
+}
+
+func (a *App) SetTrustName(name string) error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	return a.store.SetTrustName(strings.TrimSpace(name))
+}
+
+// PickImportFile opens a file dialog and returns the path.
+func (a *App) PickImportFile() (string, error) {
+	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Import brokerage JSON",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "JSON", Pattern: "*.json"},
+		},
+	})
+}
+
+type ImportPreviewResult struct {
+	Filename   string `json:"filename"`
+	FromDate   string `json:"fromDate"`
+	ToDate     string `json:"toDate"`
+	RowCount   int    `json:"rowCount"`
+	NewCount   int    `json:"newCount"`
+	DupCount   int    `json:"dupCount"`
+	HeaderNet  string `json:"headerNet"`
+	Path       string `json:"path"`
+}
+
+func (a *App) PreviewImportPath(path string) (*ImportPreviewResult, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	header, txns, err := importdata.ParseJSON(data)
+	if err != nil {
+		return nil, err
+	}
+	newN, dupN, err := a.store.PreviewImport(txns)
+	if err != nil {
+		return nil, err
+	}
+	return &ImportPreviewResult{
+		Filename: filepath.Base(path),
+		FromDate: header.FromDate,
+		ToDate:   header.ToDate,
+		RowCount: len(txns),
+		NewCount: newN,
+		DupCount: dupN,
+		HeaderNet: header.TotalTransactionsAmount,
+		Path:     path,
+	}, nil
+}
+
+// CommitImport commits a previously previewed file. balanceAmount may be empty.
+func (a *App) CommitImport(path, balanceAmount, balanceAsOf, note string) (*store.ImportBatch, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	header, txns, err := importdata.ParseJSON(data)
+	if err != nil {
+		return nil, err
+	}
+	var balPtr *int64
+	if strings.TrimSpace(balanceAmount) != "" {
+		c, err := money.Parse(balanceAmount)
+		if err != nil {
+			return nil, fmt.Errorf("balance amount: %w", err)
+		}
+		v := int64(c)
+		balPtr = &v
+		if strings.TrimSpace(balanceAsOf) == "" {
+			return nil, fmt.Errorf("balance as-of date required when amount is set")
+		}
+	}
+	return a.store.CommitImport(filepath.Base(path), header, txns, balanceAsOf, balPtr, note)
+}
+
+func (a *App) ListImports() ([]store.ImportBatch, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	return a.store.ListImports()
+}
+
+func (a *App) SetBalance(amount, asOf, note string) error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	c, err := money.Parse(amount)
+	if err != nil {
+		return err
+	}
+	return a.store.SetBalance(asOf, int64(c), note)
+}
+
+func (a *App) ListTransactions(from, to, bucket string) ([]store.Transaction, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	return a.store.ListTransactions(from, to, bucket)
+}
+
+func (a *App) GetPeriodTotals(from, to string) (*store.PeriodTotals, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	return a.store.PeriodTotals(from, to)
+}
+
+func (a *App) SavePeriodReport(title, periodKind, from, to string) (*store.SavedReport, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	totals, err := a.store.PeriodTotals(from, to)
+	if err != nil {
+		return nil, err
+	}
+	txns, err := a.store.ListTransactions(from, to, "all")
+	if err != nil {
+		return nil, err
+	}
+	if title == "" {
+		name, _ := a.store.TrustName()
+		title = fmt.Sprintf("%s %s → %s", name, from, to)
+	}
+	return a.store.SaveReport(title, periodKind, from, to, totals, txns)
+}
+
+func (a *App) ListSavedReports() ([]store.SavedReport, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	return a.store.ListSavedReports()
+}
+
+func (a *App) GetSavedReport(id int64) (*store.SavedReport, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	return a.store.GetSavedReport(id)
+}

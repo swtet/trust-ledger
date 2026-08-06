@@ -1,5 +1,5 @@
 ---
-status: refinement-in-progress
+status: done
 title: "Trust ledger MVP — import, report, Wails app"
 type: epic
 priority: high
@@ -19,6 +19,8 @@ phases:
   - feat-009
   - feat-010
   - chore-011
+plan_ready_basis: shaped
+plan_ready_verified_at: 2026-08-06
 last_updated: 2026-08-06
 ---
 
@@ -90,3 +92,9 @@ Research: [docs/research/research.md](../../../docs/research/research.md)
 ## Change Log
 
 - 2026-08-06: Seeded from research
+
+
+## Agent Implementation Plan
+
+Delivered as part of autonomous MVP arc (epic-001). See docs/project-history/trustledger/2026-08-06_epic-001.md and source tree.
+- 2026-08-06: Autonomous delivery — implemented and closed
