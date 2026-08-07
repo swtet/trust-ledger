@@ -24,15 +24,16 @@ jobs:
             artifact: TrustLedger-darwin-arm64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.25.x'
 
-      - uses: actions/setup-node@v4
+      # Node is required by Wails to compile the Vite frontend (not used at runtime).
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.13.0
@@ -44,7 +45,7 @@ jobs:
         run: wails build -platform ${{ matrix.platform }} -clean -skipbindings
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: |
