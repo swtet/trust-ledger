@@ -66,7 +66,7 @@ h2 { margin: var(--space-5) 0 var(--space-3); font-size: 1.1rem; }
 .muted { color: var(--color-muted); font-size: 0.9rem; }
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: var(--space-4);
 }
 .stat {
@@ -83,6 +83,27 @@ h2 { margin: var(--space-5) 0 var(--space-3); font-size: 1.1rem; }
 }
 .stat .value.credit { color: var(--color-credit); }
 .stat .value.debit { color: var(--color-debit); }
+.stat-breakdown {
+  margin-top: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.stat-breakdown-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: 0.95rem;
+}
+.stat-breakdown-row span:last-child {
+  font-family: var(--font-mono);
+}
+.stat-breakdown-row.total {
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+  font-weight: 600;
+}
 .row {
   display: flex;
   flex-wrap: wrap;
