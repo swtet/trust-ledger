@@ -43,6 +43,7 @@ Header dates may be wider than the earliest/latest row date (sample rows span `0
 | `Cash Dividend` | 46 | + | **Income** (by symbol) |
 | `Buy` | 31 | − (cash out for securities) | Investment activity (not “expense”) |
 | `Qualified Dividend` | 10 | + | **Income** |
+| `Funds Paid` | — | − | **Schwab One checks** (`SCHWAB ONE CHECK` + digits) are **expenses**; other Funds Paid stay **other** until classified |
 | `Auto S1 Debit` | 7 | − | Bill pay / ACH out — **outflow** |
 | `Non-Qualified Div` | 4 | + | **Income** |
 | `Bank Interest` | 4 | + | **Income** (cash) |

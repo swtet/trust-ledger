@@ -16,6 +16,7 @@ Small desktop app for two users. Dense, calm money UI — not a marketing page.
   --color-credit: #166534;
   --color-debit: #9f1239;
   --color-danger: #b91c1c;
+  --color-outlier-row: #fafaf9;
   --font-sans: "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "Consolas", monospace;
   --radius: 6px;
@@ -33,6 +34,6 @@ Small desktop app for two users. Dense, calm money UI — not a marketing page.
 - Tables: compact rows, mono for amounts, right-align money.
 - Credits use `--color-credit`; debits/expenses use `--color-debit`.
 - Primary actions: solid `--color-accent` button; secondary: border only.
-- Nav: left or top tabs — Dashboard, Import, Activity, Reports.
+- Nav: left tabs — Dashboard, Import, Activity, Debts, Reports. Categories are managed from Activity, not a nav item.
 - Avoid cards-in-cards; one surface per section.
 - No purple gradients, glow, or pill-stat clusters.

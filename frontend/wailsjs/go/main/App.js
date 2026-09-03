@@ -43,3 +43,36 @@ export function UndoLastImport() {
 export function ResetDatabase() {
   return window['go']['main']['App']['ResetDatabase']();
 }
+export function ListCategories() {
+  return window['go']['main']['App']['ListCategories']();
+}
+export function CreateCategory(arg1) {
+  return window['go']['main']['App']['CreateCategory'](arg1);
+}
+export function RenameCategory(arg1, arg2) {
+  return window['go']['main']['App']['RenameCategory'](arg1, arg2);
+}
+export function DeleteCategory(arg1) {
+  return window['go']['main']['App']['DeleteCategory'](arg1);
+}
+export function UpdateTransaction(arg1, arg2, arg3) {
+  return window['go']['main']['App']['UpdateTransaction'](arg1, arg2, arg3);
+}
+export function ListDebts() {
+  return window['go']['main']['App']['ListDebts']();
+}
+export function CreateDebt(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['App']['CreateDebt'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+export function AddDebtBalance(arg1, arg2, arg3) {
+  return window['go']['main']['App']['AddDebtBalance'](arg1, arg2, arg3);
+}
+export function MarkDebtPaidOff(arg1, arg2) {
+  return window['go']['main']['App']['MarkDebtPaidOff'](arg1, arg2);
+}
+export function DeleteDebt(arg1) {
+  return window['go']['main']['App']['DeleteDebt'](arg1);
+}
+export function GetQuarterBounds(arg1, arg2, arg3) {
+  return window['go']['main']['App']['GetQuarterBounds'](arg1, arg2, arg3);
+}

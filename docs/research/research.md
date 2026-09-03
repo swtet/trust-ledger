@@ -103,7 +103,7 @@ Fingerprint = normalized row fields (no broker id in sample). Re-import same fil
 1. **Trust display name** — configurable in-app; default **Living Trust**
 2. **Journal** — **transfer** (excluded from expense totals)
 3. **Account balance on import** — **always optional** (blank = leave prior unchanged)
-4. **Optional PDF/HTML export** — icebox (`feat-012`); not system of record
+4. **Optional PDF/HTML file export** — icebox (`feat-012`); print via OS dialog shipped in feat-022. Canonical store remains SQLite.
 5. **Product repo** — `source/trust-ledger` (Helix backlog module **`trustledger`**, epic-001)
 
 ## Open questions
@@ -114,6 +114,7 @@ Fingerprint = normalized row fields (no broker id in sample). Re-import same fil
 
 - Sample import once → all rows stored; re-import → 0 new.
 - Fabricated overlapping import → only novel fingerprints inserted.
-- Report shows income / expenses / balance; **stored in SQLite**; history reopen matches saved snapshot.
-- No report artifacts required on the filesystem for normal use.
+- Report income / expenses / balance; **stored in SQLite**; history reopen matches saved snapshot.
+- Quarterly packet includes expenses by category, debts as of quarter end, and net available when a balance exists.
+- No report artifacts required on the filesystem for normal use (print is an explicit user action).
 - Windows and macOS: run from bundled app on current machines (2-person audience).

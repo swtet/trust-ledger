@@ -29,9 +29,11 @@ wails dev
 3. **Commit import**
 4. **Dashboard** — YTD income/expenses; set balance if you skipped it on import
 5. Re-import the same file — should show **0 new** / all skipped
-6. **Reports** → Preview a date range → **Save report** → Open from history
-7. **Undo last import** (Import screen) — removes only the newest batch’s rows
-8. **Reset all data** (Dashboard → Danger zone) — full wipe for a clean slate
+6. **Activity** — categorize expenses, add notes; **Needs attention** for uncategorized expenses and unrecognized Funds Paid. **Manage categories** on this page.
+7. **Debts** — add outstanding amounts with an as-of date (beneficiary reporting).
+8. **Reports** → Current quarter (or Previous / pick) → **Preview** → **Save report** → **Print / Save as PDF**
+9. **Undo last import** (Import screen) — removes only the newest batch’s rows
+10. **Reset all data** (Dashboard → Danger zone) — full wipe for a clean slate
 
 ## Data location
 

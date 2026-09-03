@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -41,33 +42,54 @@ type BalanceSnapshot struct {
 }
 
 type Transaction struct {
-	ID          int64  `json:"id"`
-	TradeDate   string `json:"tradeDate"`
-	Action      string `json:"action"`
-	Symbol      string `json:"symbol"`
-	Description string `json:"description"`
-	AmountCents int64  `json:"amountCents"`
-	Amount      string `json:"amount"`
-	Bucket      string `json:"bucket"`
+	ID            int64  `json:"id"`
+	TradeDate     string `json:"tradeDate"`
+	Action        string `json:"action"`
+	Symbol        string `json:"symbol"`
+	Description   string `json:"description"`
+	AmountCents   int64  `json:"amountCents"`
+	Amount        string `json:"amount"`
+	Bucket        string `json:"bucket"`
+	CategoryID    int64  `json:"categoryId"`
+	CategoryName  string `json:"categoryName"`
+	Note          string `json:"note"`
+	OutlierKind   string `json:"outlierKind"`
+	Uncategorized bool   `json:"uncategorized"`
+}
+
+type CategoryTotal struct {
+	ID            int64  `json:"id"`
+	Name          string `json:"name"`
+	Cents         int64  `json:"cents"`
+	Amount        string `json:"amount"`
+	Uncategorized bool   `json:"uncategorized"`
 }
 
 type PeriodTotals struct {
-	FromDate          string `json:"fromDate"`
-	ToDate            string `json:"toDate"`
-	IncomeCents       int64  `json:"incomeCents"`
-	ContributionCents int64  `json:"contributionCents"`
-	ExpenseCents      int64  `json:"expenseCents"`
-	TransferCents     int64  `json:"transferCents"`
-	TotalExpenseCents int64  `json:"totalExpenseCents"`
-	Income            string `json:"income"`
-	Contributions     string `json:"contributions"`
-	Expenses          string `json:"expenses"`
-	Transfers         string `json:"transfers"`
-	TotalExpenses     string `json:"totalExpenses"`
-	BalanceCents      int64  `json:"balanceCents"`
-	Balance           string `json:"balance"`
-	BalanceAsOf       string `json:"balanceAsOf"`
-	TxnCount          int    `json:"txnCount"`
+	FromDate             string          `json:"fromDate"`
+	ToDate               string          `json:"toDate"`
+	IncomeCents          int64           `json:"incomeCents"`
+	ContributionCents    int64           `json:"contributionCents"`
+	ExpenseCents         int64           `json:"expenseCents"`
+	TransferCents        int64           `json:"transferCents"`
+	TotalExpenseCents    int64           `json:"totalExpenseCents"`
+	Income               string          `json:"income"`
+	Contributions        string          `json:"contributions"`
+	Expenses             string          `json:"expenses"`
+	Transfers            string          `json:"transfers"`
+	TotalExpenses        string          `json:"totalExpenses"`
+	ExpenseByCategory    []CategoryTotal `json:"expenseByCategory"`
+	DebtOutstandingCents int64           `json:"debtOutstandingCents"`
+	DebtOutstanding      string          `json:"debtOutstanding"`
+	Debts                []DebtSnapshot  `json:"debts"`
+	NetAvailableCents    int64           `json:"netAvailableCents"`
+	NetAvailable         string          `json:"netAvailable"`
+	HasBalance           bool            `json:"hasBalance"`
+	BalanceCents         int64           `json:"balanceCents"`
+	Balance              string          `json:"balance"`
+	BalanceAsOf          string          `json:"balanceAsOf"`
+	TxnCount             int             `json:"txnCount"`
+	OutlierCount         int             `json:"outlierCount,omitempty"`
 }
 
 type SavedReport struct {
@@ -166,12 +188,63 @@ INSERT OR IGNORE INTO meta(key, value) VALUES('schema_version', '1');
 	if err != nil {
 		return err
 	}
-	return s.reclassifyBuckets()
+	if err := s.migrateV2(); err != nil {
+		return err
+	}
+	if err := s.reclassifyBuckets(); err != nil {
+		return err
+	}
+	return s.assignDefaultExpenseCategories()
+}
+
+func (s *Store) migrateV2() error {
+	for _, stmt := range []string{
+		`ALTER TABLE transactions ADD COLUMN category_id INTEGER`,
+		`ALTER TABLE transactions ADD COLUMN note TEXT`,
+	} {
+		if _, err := s.db.Exec(stmt); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			return err
+		}
+	}
+	_, err := s.db.Exec(`
+CREATE TABLE IF NOT EXISTS expense_categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  is_uncategorized INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS debts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  original_cents INTEGER NOT NULL DEFAULT 0,
+  due_date TEXT,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS debt_balances (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  debt_id INTEGER NOT NULL,
+  as_of TEXT NOT NULL,
+  outstanding_cents INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(debt_id) REFERENCES debts(id)
+);
+`)
+	if err != nil {
+		return err
+	}
+	if err := s.seedCategories(); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO meta(key, value) VALUES('schema_version', '2') ON CONFLICT(key) DO UPDATE SET value=excluded.value`)
+	return err
 }
 
 // reclassifyBuckets refreshes bucket from Action so classify rule changes apply to existing rows.
 func (s *Store) reclassifyBuckets() error {
-	rows, err := s.db.Query(`SELECT id, action, bucket FROM transactions`)
+	rows, err := s.db.Query(`SELECT id, action, COALESCE(description,''), bucket FROM transactions`)
 	if err != nil {
 		return err
 	}
@@ -179,17 +252,18 @@ func (s *Store) reclassifyBuckets() error {
 	type row struct {
 		id     int64
 		action string
+		desc   string
 		bucket string
 	}
 	var updates []row
 	for rows.Next() {
 		var r row
-		if err := rows.Scan(&r.id, &r.action, &r.bucket); err != nil {
+		if err := rows.Scan(&r.id, &r.action, &r.desc, &r.bucket); err != nil {
 			return err
 		}
-		want := string(classify.Classify(r.action))
+		want := string(classify.Classify(r.action, r.desc))
 		if r.bucket != want {
-			updates = append(updates, row{id: r.id, action: r.action, bucket: want})
+			updates = append(updates, row{id: r.id, action: r.action, desc: r.desc, bucket: want})
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -237,6 +311,10 @@ func (s *Store) CommitImport(filename string, header *importdata.File, txns []im
 		return nil, err
 	}
 	batchID, _ := res.LastInsertId()
+	uncatID, err := s.uncategorizedIDTx(tx)
+	if err != nil {
+		return nil, err
+	}
 	inserted, skipped := 0, 0
 	for _, t := range txns {
 		var existing int
@@ -251,11 +329,15 @@ func (s *Store) CommitImport(filename string, header *importdata.File, txns []im
 		if t.AsOfDate != nil {
 			asOf = t.AsOfDate.Format("2006-01-02")
 		}
+		var catID any
+		if t.Bucket == classify.Expense {
+			catID = uncatID
+		}
 		_, err := tx.Exec(`
 INSERT INTO transactions(
   fingerprint, trade_date, as_of_date, action, symbol, description, quantity,
-  price_cents, fees_cents, amount_cents, acctg_rule, bucket, import_batch_id
-) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  price_cents, fees_cents, amount_cents, acctg_rule, bucket, import_batch_id, category_id, note
+) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			t.Fingerprint,
 			t.TradeDate.Format("2006-01-02"),
 			nullStr(asOf),
@@ -269,6 +351,8 @@ INSERT INTO transactions(
 			t.AcctgRuleCd,
 			string(t.Bucket),
 			batchID,
+			catID,
+			"",
 		)
 		if err != nil {
 			return nil, err
@@ -382,10 +466,13 @@ func (s *Store) ResetAll() error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	for _, q := range []string{
+		`DELETE FROM debt_balances`,
+		`DELETE FROM debts`,
 		`DELETE FROM transactions`,
 		`DELETE FROM import_batches`,
 		`DELETE FROM balance_snapshots`,
 		`DELETE FROM saved_reports`,
+		`DELETE FROM expense_categories`,
 		`DELETE FROM settings`,
 		`INSERT INTO settings(key, value) VALUES('trust_name', 'Living Trust')`,
 	} {
@@ -393,13 +480,34 @@ func (s *Store) ResetAll() error {
 			return fmt.Errorf("reset: %w", err)
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.seedCategories()
 }
 
 func (s *Store) LatestBalance() (*BalanceSnapshot, error) {
 	row := s.db.QueryRow(`SELECT id, as_of, amount_cents, COALESCE(note,''), created_at FROM balance_snapshots ORDER BY as_of DESC, id DESC LIMIT 1`)
 	var b BalanceSnapshot
 	err := row.Scan(&b.ID, &b.AsOf, &b.AmountCents, &b.Note, &b.CreatedAt)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	b.Amount = money.Format(money.Cents(b.AmountCents))
+	return &b, nil
+}
+
+func (s *Store) BalanceAsOf(asOf string) (*BalanceSnapshot, error) {
+	asOfN, err := normalizeAsOf(asOf)
+	if err != nil {
+		return nil, err
+	}
+	row := s.db.QueryRow(`SELECT id, as_of, amount_cents, COALESCE(note,''), created_at FROM balance_snapshots WHERE as_of <= ? ORDER BY as_of DESC, id DESC LIMIT 1`, asOfN)
+	var b BalanceSnapshot
+	err = row.Scan(&b.ID, &b.AsOf, &b.AmountCents, &b.Note, &b.CreatedAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -434,21 +542,32 @@ func (s *Store) SetTrustName(name string) error {
 }
 
 func (s *Store) ListTransactions(from, to, bucket string) ([]Transaction, error) {
-	q := `SELECT id, trade_date, action, COALESCE(symbol,''), COALESCE(description,''), amount_cents, bucket FROM transactions WHERE 1=1`
+	q := `SELECT t.id, t.trade_date, t.action, COALESCE(t.symbol,''), COALESCE(t.description,''), t.amount_cents, t.bucket,
+ COALESCE(t.category_id,0), COALESCE(c.name,''), COALESCE(c.is_uncategorized,0), COALESCE(t.note,'')
+ FROM transactions t
+ LEFT JOIN expense_categories c ON c.id = t.category_id
+ WHERE 1=1`
 	args := []any{}
 	if from != "" {
-		q += ` AND trade_date >= ?`
+		q += ` AND t.trade_date >= ?`
 		args = append(args, from)
 	}
 	if to != "" {
-		q += ` AND trade_date <= ?`
+		q += ` AND t.trade_date <= ?`
 		args = append(args, to)
 	}
-	if bucket != "" && bucket != "all" {
-		q += ` AND bucket = ?`
+	if bucket == "outliers" {
+		uid, err := s.uncategorizedID()
+		if err != nil {
+			return nil, err
+		}
+		q += ` AND ((t.action = ? AND t.bucket = ?) OR (t.bucket = ? AND (t.category_id IS NULL OR t.category_id = ?)))`
+		args = append(args, classify.ActionFundsPaid, string(classify.Other), string(classify.Expense), uid)
+	} else if bucket != "" && bucket != "all" {
+		q += ` AND t.bucket = ?`
 		args = append(args, bucket)
 	}
-	q += ` ORDER BY trade_date DESC, id DESC`
+	q += ` ORDER BY t.trade_date DESC, t.id DESC`
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, err
@@ -457,27 +576,38 @@ func (s *Store) ListTransactions(from, to, bucket string) ([]Transaction, error)
 	var out []Transaction
 	for rows.Next() {
 		var t Transaction
-		if err := rows.Scan(&t.ID, &t.TradeDate, &t.Action, &t.Symbol, &t.Description, &t.AmountCents, &t.Bucket); err != nil {
+		var uncat int
+		if err := rows.Scan(&t.ID, &t.TradeDate, &t.Action, &t.Symbol, &t.Description, &t.AmountCents, &t.Bucket,
+			&t.CategoryID, &t.CategoryName, &uncat, &t.Note); err != nil {
 			return nil, err
 		}
 		t.Amount = money.Format(money.Cents(t.AmountCents))
+		t.Uncategorized = uncat == 1 || (t.Bucket == string(classify.Expense) && t.CategoryID == 0)
+		t.OutlierKind = outlierKind(t.Action, t.Bucket, t.Uncategorized)
 		out = append(out, t)
 	}
 	return out, rows.Err()
 }
 
 func (s *Store) PeriodTotals(from, to string) (*PeriodTotals, error) {
-	rows, err := s.db.Query(`SELECT bucket, amount_cents FROM transactions WHERE trade_date >= ? AND trade_date <= ?`, from, to)
+	rows, err := s.db.Query(`
+SELECT t.bucket, t.amount_cents, COALESCE(t.category_id,0), COALESCE(c.name,''), COALESCE(c.is_uncategorized,0)
+FROM transactions t
+LEFT JOIN expense_categories c ON c.id = t.category_id
+WHERE t.trade_date >= ? AND t.trade_date <= ?`, from, to)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var income, expense, transfer int64
 	count := 0
+	catMap := map[int64]*CategoryTotal{}
 	for rows.Next() {
 		var b string
-		var amt int64
-		if err := rows.Scan(&b, &amt); err != nil {
+		var amt, catID int64
+		var catName string
+		var uncat int
+		if err := rows.Scan(&b, &amt, &catID, &catName, &uncat); err != nil {
 			return nil, err
 		}
 		count++
@@ -485,7 +615,17 @@ func (s *Store) PeriodTotals(from, to string) (*PeriodTotals, error) {
 		case classify.Income:
 			income += amt
 		case classify.Expense:
-			expense += absCents(amt)
+			mag := absCents(amt)
+			expense += mag
+			if catID == 0 {
+				catName = "Uncategorized"
+			}
+			ct := catMap[catID]
+			if ct == nil {
+				ct = &CategoryTotal{ID: catID, Name: catName, Uncategorized: uncat == 1 || catID == 0}
+				catMap[catID] = ct
+			}
+			ct.Cents += mag
 		case classify.Transfer:
 			transfer += absCents(amt)
 		}
@@ -493,33 +633,58 @@ func (s *Store) PeriodTotals(from, to string) (*PeriodTotals, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// Contributions are always lifetime (external capital into the trust), not period-scoped.
 	contribution, err := s.lifetimeContributionCents()
 	if err != nil {
 		return nil, err
 	}
-	bal, err := s.LatestBalance()
+	bal, err := s.BalanceAsOf(to)
 	if err != nil {
 		return nil, err
 	}
+	debts, debtTotal, err := s.DebtsAsOf(to)
+	if err != nil {
+		return nil, err
+	}
+	if debts == nil {
+		debts = []DebtSnapshot{}
+	}
+	byCat := make([]CategoryTotal, 0, len(catMap))
+	for _, ct := range catMap {
+		ct.Amount = money.Format(money.Cents(ct.Cents))
+		byCat = append(byCat, *ct)
+	}
+	sort.Slice(byCat, func(i, j int) bool {
+		if byCat[i].Uncategorized != byCat[j].Uncategorized {
+			return !byCat[i].Uncategorized
+		}
+		return byCat[i].Name < byCat[j].Name
+	})
 	totalExpense := expense + transfer
 	pt := &PeriodTotals{
 		FromDate: from, ToDate: to,
 		IncomeCents: income, ContributionCents: contribution,
 		ExpenseCents: expense, TransferCents: transfer, TotalExpenseCents: totalExpense,
-		Income:        money.Format(money.Cents(income)),
-		Contributions: money.Format(money.Cents(contribution)),
-		Expenses:      money.Format(money.Cents(expense)),
-		Transfers:     money.Format(money.Cents(transfer)),
-		TotalExpenses: money.Format(money.Cents(totalExpense)),
-		TxnCount:      count,
+		Income:               money.Format(money.Cents(income)),
+		Contributions:        money.Format(money.Cents(contribution)),
+		Expenses:             money.Format(money.Cents(expense)),
+		Transfers:            money.Format(money.Cents(transfer)),
+		TotalExpenses:        money.Format(money.Cents(totalExpense)),
+		ExpenseByCategory:    byCat,
+		DebtOutstandingCents: debtTotal,
+		DebtOutstanding:      money.Format(money.Cents(debtTotal)),
+		Debts:                debts,
+		TxnCount:             count,
 	}
 	if bal != nil {
+		pt.HasBalance = true
 		pt.BalanceCents = bal.AmountCents
 		pt.Balance = bal.Amount
 		pt.BalanceAsOf = bal.AsOf
+		pt.NetAvailableCents = bal.AmountCents - debtTotal
+		pt.NetAvailable = money.Format(money.Cents(pt.NetAvailableCents))
 	} else {
 		pt.Balance = "—"
+		pt.NetAvailable = "—"
 	}
 	return pt, nil
 }

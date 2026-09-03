@@ -1,6 +1,6 @@
 # Agent instructions (trust-ledger)
 
-Local **Go + Wails** desktop app for a living trust: import Schwab-style JSON transactions, reconcile/dedupe, report **income**, **external contributions**, **expenses (debits)**, and **current account balance** (manual). Saved reports live in **embedded SQLite**. Audience: two people on current Windows/macOS.
+Local **Go + Wails** desktop app for a living trust: import Schwab-style JSON transactions, reconcile/dedupe, report **income**, **external contributions**, **expenses** (including Schwab One checks, with budget categories), **outstanding debts**, and **current account balance** (manual). Saved reports live in **embedded SQLite**. Audience: two people on current Windows/macOS.
 
 **Not** a Lyo module — standalone Helix product clone under `source/trust-ledger`.
 
@@ -19,8 +19,12 @@ Helix scratchpad (optional): `research/personal/ledger-app/` (points here).
 |-------|---------|
 | Trust display name | Configurable in-app; default **Living Trust** |
 | `Journal` actions | **Transfer** — shown as a separate expense rollup line; included in **total** expenses |
+| `Funds Paid` | **Expense** only when description matches a Schwab One check (`SCHWAB ONE CHECK` + digits, flexible spacing). Other Funds Paid stay **other** and are highlighted as outliers |
+| Expense **categories** | Budget labels (Insurance, Taxes, Gas, …), separate from accounting bucket; managed on Activity |
+| Debts | Dated outstanding register (left nav); quarterly packet uses latest outstanding on/before quarter end |
+| Quarterly reports | Calendar quarters; snapshot in SQLite; print via OS dialog (Save as PDF). Packet: income, expenses by category, debts, **net available = balance − debts**, balance as of |
 | `Funds Received` | **Contribution** (lifetime external inflow) — reported separately from income; `Auto S1 Credit` excluded |
-| Summary order | Contributions → Income → Expenses → Balance (dashboard and reports) |
+| Summary order | Contributions → Income → Expenses → Balance → Debts → Net available (dashboard and reports) |
 | Account balance on import | **Always optional** |
 | Report storage | **SQLite only** (no reports folder) |
 | UI | **Wails**; single bundled `.exe` / `.app` |
@@ -33,7 +37,7 @@ Helix scratchpad (optional): `research/personal/ledger-app/` (points here).
 | Module id | **`trustledger`** |
 | Backlog root | `backlog/trustledger/` |
 | Index | [backlog/README.md](backlog/README.md) |
-| Program epic | [epic-001](backlog/trustledger/04-done/epic-001-trust-ledger-mvp.md) (MVP delivered) |
+| Program epic | [epic-001](backlog/trustledger/04-done/epic-001-trust-ledger-mvp.md) (MVP delivered); [epic-018](backlog/trustledger/03-in-progress/epic-018-budget-categories-debts-and-quarterly-pa.md) (categories, debts, quarterly packets) |
 
 **Helix:** from Helix workspace root:
 

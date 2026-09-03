@@ -1,5 +1,7 @@
 package classify
 
+import "regexp"
+
 // Bucket is the reporting classification for an Action.
 type Bucket string
 
@@ -12,13 +14,34 @@ const (
 	Other    Bucket = "other"
 )
 
-// Classify maps brokerage Action strings to buckets.
-func Classify(action string) Bucket {
+const ActionFundsPaid = "Funds Paid"
+
+// schwabOneCheck matches Schwab One check descriptions with flexible whitespace and case.
+// Extra surrounding text is allowed as long as schwab + one + check + digits appear in order.
+var schwabOneCheck = regexp.MustCompile(`(?i)schwab\s+one\s+check\s+\d+`)
+
+// IsSchwabOneCheck reports whether description looks like a Schwab One check.
+func IsSchwabOneCheck(description string) bool {
+	return schwabOneCheck.MatchString(description)
+}
+
+// IsUnrecognizedFundsPaid is Funds Paid that is not a Schwab One check.
+func IsUnrecognizedFundsPaid(action, description string) bool {
+	return action == ActionFundsPaid && !IsSchwabOneCheck(description)
+}
+
+// Classify maps brokerage Action strings (and description, for Funds Paid) to buckets.
+func Classify(action, description string) Bucket {
 	switch action {
 	case "Cash Dividend", "Qualified Dividend", "Non-Qualified Div", "Bank Interest":
 		return Income
 	case "Auto S1 Debit", "Advisor Fee":
 		return Expense
+	case ActionFundsPaid:
+		if IsSchwabOneCheck(description) {
+			return Expense
+		}
+		return Other
 	case "Journal":
 		return Transfer
 	case "Buy":

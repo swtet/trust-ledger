@@ -14,11 +14,11 @@ import (
 
 // File is the top-level brokerage export JSON.
 type File struct {
-	FromDate                 string        `json:"FromDate"`
-	ToDate                   string        `json:"ToDate"`
-	TotalTransactionsAmount  string        `json:"TotalTransactionsAmount"`
-	TotalFeesAndCommAmount   string        `json:"TotalFeesAndCommAmount"`
-	BrokerageTransactions    []RawTxn      `json:"BrokerageTransactions"`
+	FromDate                string   `json:"FromDate"`
+	ToDate                  string   `json:"ToDate"`
+	TotalTransactionsAmount string   `json:"TotalTransactionsAmount"`
+	TotalFeesAndCommAmount  string   `json:"TotalFeesAndCommAmount"`
+	BrokerageTransactions   []RawTxn `json:"BrokerageTransactions"`
 }
 
 // RawTxn is one row as exported.
@@ -111,7 +111,7 @@ func normalize(r RawTxn) (Txn, error) {
 		FeesCents:   fees,
 		AmountCents: amt,
 		AcctgRuleCd: r.AcctgRuleCd,
-		Bucket:      classify.Classify(r.Action),
+		Bucket:      classify.Classify(r.Action, r.Description),
 		Fingerprint: fp,
 		RawDate:     r.Date,
 	}, nil

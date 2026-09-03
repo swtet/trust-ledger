@@ -9,6 +9,7 @@
   --color-credit: #166534;
   --color-debit: #9f1239;
   --color-danger: #b91c1c;
+  --color-outlier-row: #fafaf9;
   --font-sans: "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, monospace;
   --radius: 6px;
@@ -196,3 +197,47 @@ td.num, th.num { text-align: right; font-family: var(--font-mono); }
   border-radius: var(--radius);
   background: var(--color-surface);
 }
+.alert {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-accent);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 0 var(--space-2);
+  margin-left: var(--space-1);
+}
+tr.outlier {
+  background: var(--color-outlier-row);
+}
+tr.outlier td:first-child {
+  box-shadow: inset 4px 0 0 var(--color-accent);
+}
+@media print {
+  nav, .no-print {
+    display: none !important;
+  }
+  #app {
+    display: block;
+  }
+  main {
+    padding: 0;
+  }
+  .packet {
+    border: none;
+  }
+}
+

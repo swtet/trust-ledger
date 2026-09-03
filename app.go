@@ -10,6 +10,7 @@ import (
 
 	"trustledger/internal/importdata"
 	"trustledger/internal/money"
+	"trustledger/internal/period"
 	"trustledger/internal/store"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -17,8 +18,8 @@ import (
 
 // App is the Wails-bound application.
 type App struct {
-	ctx  context.Context
-	store *store.Store
+	ctx    context.Context
+	store  *store.Store
 	dbPath string
 }
 
@@ -64,6 +65,8 @@ func (a *App) GetStatus() (map[string]any, error) {
 	name, _ := a.store.TrustName()
 	n, _ := a.store.CountTransactions()
 	bal, _ := a.store.LatestBalance()
+	outliers, _ := a.store.CountOutliers()
+	debtCents, _ := a.store.CurrentDebtOutstandingCents()
 	y := time.Now().Year()
 	from := fmt.Sprintf("%d-01-01", y)
 	to := time.Now().Format("2006-01-02")
@@ -72,10 +75,13 @@ func (a *App) GetStatus() (map[string]any, error) {
 		return nil, err
 	}
 	out := map[string]any{
-		"trustName":        name,
-		"dbPath":           a.dbPath,
-		"transactionCount": n,
-		"ytd":              totals,
+		"trustName":            name,
+		"dbPath":               a.dbPath,
+		"transactionCount":     n,
+		"ytd":                  totals,
+		"outlierCount":         outliers,
+		"debtOutstanding":      money.Format(money.Cents(debtCents)),
+		"debtOutstandingCents": debtCents,
 	}
 	if bal != nil {
 		out["balance"] = bal
@@ -101,14 +107,14 @@ func (a *App) PickImportFile() (string, error) {
 }
 
 type ImportPreviewResult struct {
-	Filename   string `json:"filename"`
-	FromDate   string `json:"fromDate"`
-	ToDate     string `json:"toDate"`
-	RowCount   int    `json:"rowCount"`
-	NewCount   int    `json:"newCount"`
-	DupCount   int    `json:"dupCount"`
-	HeaderNet  string `json:"headerNet"`
-	Path       string `json:"path"`
+	Filename  string `json:"filename"`
+	FromDate  string `json:"fromDate"`
+	ToDate    string `json:"toDate"`
+	RowCount  int    `json:"rowCount"`
+	NewCount  int    `json:"newCount"`
+	DupCount  int    `json:"dupCount"`
+	HeaderNet string `json:"headerNet"`
+	Path      string `json:"path"`
 }
 
 func (a *App) PreviewImportPath(path string) (*ImportPreviewResult, error) {
@@ -128,14 +134,14 @@ func (a *App) PreviewImportPath(path string) (*ImportPreviewResult, error) {
 		return nil, err
 	}
 	return &ImportPreviewResult{
-		Filename: filepath.Base(path),
-		FromDate: header.FromDate,
-		ToDate:   header.ToDate,
-		RowCount: len(txns),
-		NewCount: newN,
-		DupCount: dupN,
+		Filename:  filepath.Base(path),
+		FromDate:  header.FromDate,
+		ToDate:    header.ToDate,
+		RowCount:  len(txns),
+		NewCount:  newN,
+		DupCount:  dupN,
 		HeaderNet: header.TotalTransactionsAmount,
-		Path:     path,
+		Path:      path,
 	}, nil
 }
 
@@ -256,4 +262,120 @@ func (a *App) GetSavedReport(id int64) (*store.SavedReport, error) {
 		return nil, err
 	}
 	return a.store.GetSavedReport(id)
+}
+
+func (a *App) ListCategories() ([]store.ExpenseCategory, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	return a.store.ListCategories()
+}
+
+func (a *App) CreateCategory(name string) (*store.ExpenseCategory, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	return a.store.CreateCategory(name)
+}
+
+func (a *App) RenameCategory(id int64, name string) error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	return a.store.RenameCategory(id, name)
+}
+
+func (a *App) DeleteCategory(id int64) error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	return a.store.DeleteCategory(id)
+}
+
+func (a *App) UpdateTransaction(id, categoryId int64, note string) error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	return a.store.UpdateTransaction(id, categoryId, note)
+}
+
+func (a *App) ListDebts() ([]store.Debt, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	return a.store.ListDebts()
+}
+
+func (a *App) CreateDebt(name, originalAmount, outstandingAmount, asOf, dueDate, notes string) (*store.Debt, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	orig, err := money.Parse(originalAmount)
+	if err != nil {
+		return nil, fmt.Errorf("original amount: %w", err)
+	}
+	outst, err := money.Parse(outstandingAmount)
+	if err != nil {
+		return nil, fmt.Errorf("outstanding amount: %w", err)
+	}
+	return a.store.CreateDebt(name, int64(orig), int64(outst), asOf, dueDate, notes)
+}
+
+func (a *App) AddDebtBalance(id int64, outstandingAmount, asOf string) error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	c, err := money.Parse(outstandingAmount)
+	if err != nil {
+		return fmt.Errorf("outstanding amount: %w", err)
+	}
+	return a.store.AddDebtBalance(id, int64(c), asOf)
+}
+
+func (a *App) MarkDebtPaidOff(id int64, asOf string) error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(asOf) == "" {
+		asOf = time.Now().Format("2006-01-02")
+	}
+	return a.store.MarkDebtPaidOff(id, asOf)
+}
+
+func (a *App) DeleteDebt(id int64) error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	return a.store.DeleteDebt(id)
+}
+
+type QuarterBounds struct {
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Year    int    `json:"year"`
+	Quarter int    `json:"quarter"`
+	Label   string `json:"label"`
+}
+
+func (a *App) GetQuarterBounds(kind string, year, q int) (*QuarterBounds, error) {
+	now := time.Now()
+	var from, to string
+	var y, qq int
+	var err error
+	switch kind {
+	case "previous":
+		from, to, y, qq, err = period.PreviousQuarter(now)
+	case "pick":
+		from, to, err = period.CalendarQuarter(year, q)
+		y, qq = year, q
+	default:
+		from, to, y, qq, err = period.CurrentQuarter(now)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &QuarterBounds{
+		From: from, To: to, Year: y, Quarter: qq,
+		Label: fmt.Sprintf("Q%d %d", qq, y),
+	}, nil
 }

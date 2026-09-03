@@ -14,6 +14,17 @@ import {
   SetTrustName,
   UndoLastImport,
   ResetDatabase,
+  ListCategories,
+  CreateCategory,
+  RenameCategory,
+  DeleteCategory,
+  UpdateTransaction,
+  ListDebts,
+  CreateDebt,
+  AddDebtBalance,
+  MarkDebtPaidOff,
+  DeleteDebt,
+  GetQuarterBounds,
 } from '../wailsjs/go/main/App.js'
 
 const appEl = document.getElementById('app')
@@ -21,6 +32,7 @@ let page = 'dashboard'
 let importPreview = null
 let importPath = ''
 let error = ''
+let activityBucket = 'all'
 
 function moneyClass(s) {
   if (!s || s === '—') return ''
@@ -35,7 +47,6 @@ function esc(s) {
     .replaceAll('"', '&quot;')
 }
 
-/** Expenses / Transfers / Total rollup inside one stat surface. */
 function expenseRollupHTML(totals, label) {
   const t = totals || {}
   const hasRollup = t.transfers != null || t.totalExpenses != null || t.transferCents != null
@@ -66,11 +77,12 @@ function expenseRollupHTML(totals, label) {
     </div>`
 }
 
-/** Shared summary order: Contributions → Income → Expenses → Balance. */
 function summaryStatsHTML(totals, balanceAmount, balanceAsOf) {
   const t = totals || {}
   const balLabel = balanceAsOf ? `Balance (as of ${esc(balanceAsOf)})` : 'Balance'
   const balValue = balanceAmount != null && balanceAmount !== '' ? balanceAmount : (t.balance || '—')
+  const net = t.netAvailable || '—'
+  const debts = t.debtOutstanding || '$0.00'
   return `
     <div class="stats">
       <div class="stat">
@@ -85,6 +97,14 @@ function summaryStatsHTML(totals, balanceAmount, balanceAsOf) {
       <div class="stat">
         <div class="label">${balLabel}</div>
         <div class="value">${esc(balValue)}</div>
+      </div>
+      <div class="stat">
+        <div class="label">Outstanding debts</div>
+        <div class="value debit">${esc(debts)}</div>
+      </div>
+      <div class="stat">
+        <div class="label">Net available (balance − debts)</div>
+        <div class="value ${moneyClass(net)}">${esc(net)}</div>
       </div>
     </div>`
 }
@@ -101,6 +121,56 @@ function parseSavedTotals(rep) {
   }
 }
 
+function categoryTableHTML(totals) {
+  const rows = totals?.expenseByCategory || []
+  if (!rows.length) {
+    return `<div class="empty">No expenses in this period.</div>`
+  }
+  return `<table><thead><tr><th>Category</th><th class="num">Amount</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr>
+      <td>${esc(r.name)}${r.uncategorized ? ' <span class="badge">Uncategorized</span>' : ''}</td>
+      <td class="num debit">${esc(r.amount)}</td>
+    </tr>`).join('')}
+    <tr><th>Expenses total</th><th class="num debit">${esc(totals.expenses || '$0.00')}</th></tr>
+  </tbody></table>`
+}
+
+function debtsTableHTML(totals) {
+  const rows = totals?.debts || []
+  if (!rows.length) {
+    return `<div class="empty">No debts recorded as of this period end.</div>`
+  }
+  return `<table><thead><tr><th>Name</th><th class="num">Original</th><th class="num">Outstanding</th><th>As of</th><th>Due</th><th>Status</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr>
+      <td>${esc(r.name)}</td>
+      <td class="num">${esc(r.original)}</td>
+      <td class="num debit">${esc(r.outstanding)}</td>
+      <td>${esc(r.outstandingAsOf)}</td>
+      <td>${esc(r.dueDate || '—')}</td>
+      <td>${esc(r.status === 'paid_off' ? 'Paid off' : 'Active')}</td>
+    </tr>`).join('')}
+    <tr><th colspan="2">Outstanding total</th><th class="num debit">${esc(totals.debtOutstanding)}</th><th colspan="3"></th></tr>
+  </tbody></table>`
+}
+
+function packetHTML(totals, title, muted) {
+  const t = totals || {}
+  return `
+    <div class="panel packet">
+      ${title ? `<strong>${esc(title)}</strong>` : ''}
+      ${muted ? `<p class="muted">${esc(muted)}</p>` : ''}
+      ${summaryStatsHTML(t, t.balance, t.balanceAsOf)}
+      <h2>Expenses by category</h2>
+      ${categoryTableHTML(t)}
+      <h2>Debts as of period end</h2>
+      ${debtsTableHTML(t)}
+      <p class="muted no-print">${esc(t.txnCount || 0)} transactions in range · contributions are lifetime</p>
+      <div class="row no-print">
+        <button type="button" class="secondary" id="printPacket">Print / Save as PDF</button>
+      </div>
+    </div>`
+}
+
 async function render() {
   appEl.innerHTML = `
     <nav>
@@ -108,6 +178,7 @@ async function render() {
       ${navBtn('dashboard', 'Dashboard')}
       ${navBtn('import', 'Import')}
       ${navBtn('activity', 'Activity')}
+      ${navBtn('debts', 'Debts')}
       ${navBtn('reports', 'Reports')}
     </nav>
     <main id="main"></main>
@@ -124,6 +195,7 @@ async function render() {
     if (page === 'dashboard') await renderDashboard(main)
     if (page === 'import') await renderImport(main)
     if (page === 'activity') await renderActivity(main)
+    if (page === 'debts') await renderDebts(main)
     if (page === 'reports') await renderReports(main)
   } catch (e) {
     main.innerHTML = `<div class="error">${esc(e?.message || e)}</div>`
@@ -131,18 +203,24 @@ async function render() {
 }
 
 function navBtn(id, label) {
-  return `<button type="button" data-page="${id}" class="${page === id ? 'active' : ''}">${label}</button>`
+  return `<button type="button" data-page="${id}" class="${page === id ? 'active' : ''}">${esc(label)}</button>`
 }
 
 async function renderDashboard(main) {
   const st = await GetStatus()
   const ytd = st.ytd || {}
   const bal = st.balance
+  const outliers = Number(st.outlierCount || 0)
   main.innerHTML = `
     <h1>${esc(st.trustName || 'Living Trust')}</h1>
     <p class="muted">Local DB: ${esc(st.dbPath)} · ${esc(st.transactionCount)} transactions</p>
     ${error ? `<div class="error">${esc(error)}</div>` : ''}
-    ${summaryStatsHTML(ytd, bal ? bal.amount : '—', bal ? bal.asOf : '')}
+    ${outliers > 0 ? `<div class="alert" role="status">
+      <span>${esc(outliers)} transaction${outliers === 1 ? '' : 's'} need attention (uncategorized expenses or unrecognized Funds Paid).</span>
+      <button type="button" class="secondary" id="gotoOutliers">Review on Activity</button>
+    </div>` : ''}
+    ${summaryStatsHTML(ytd, bal ? bal.amount : (ytd.balance || '—'), bal ? bal.asOf : ytd.balanceAsOf)}
+    ${ytd.expenseByCategory?.length ? `<h2>YTD expenses by category</h2>${categoryTableHTML(ytd)}` : ''}
     <h2>Trust name</h2>
     <div class="row">
       <label>Display name<input id="trustName" value="${esc(st.trustName || '')}" /></label>
@@ -155,12 +233,21 @@ async function renderDashboard(main) {
       <button type="button" class="primary" id="saveBal">Save balance</button>
     </div>
     <h2>Danger zone</h2>
-    <p class="muted">Wipes transactions, imports, balances, and saved reports. Trust name resets to Living Trust.</p>
+    <p class="muted">Wipes transactions, imports, balances, debts, categories (reseeded), and saved reports. Trust name resets to Living Trust.</p>
     <div class="row">
       <button type="button" class="danger" id="resetDb">Reset all data…</button>
     </div>
     ${st.transactionCount === 0 ? `<div class="empty">No transactions yet. Go to <strong>Import</strong> and load <code>examples/sample-brokerage-transactions.json</code>.</div>` : ''}
   `
+  const goOut = document.getElementById('gotoOutliers')
+  if (goOut) {
+    goOut.onclick = () => {
+      page = 'activity'
+      activityBucket = 'outliers'
+      error = ''
+      render()
+    }
+  }
   document.getElementById('saveName').onclick = async () => {
     error = ''
     try {
@@ -187,7 +274,7 @@ async function renderDashboard(main) {
   }
   document.getElementById('resetDb').onclick = async () => {
     const ok = window.confirm(
-      'Reset ALL local data?\n\nThis deletes transactions, import history, balances, and saved reports. This cannot be undone.',
+      'Reset ALL local data?\n\nThis deletes transactions, import history, balances, debts, and saved reports. This cannot be undone.',
     )
     if (!ok) return
     error = ''
@@ -205,7 +292,7 @@ async function renderImport(main) {
   const history = await ListImports()
   main.innerHTML = `
     <h1>Import</h1>
-    <p class="muted">Choose a Schwab-style JSON export. Overlapping rows are skipped by fingerprint.</p>
+    <p class="muted">Choose a Schwab-style JSON export. Overlapping rows are skipped by fingerprint. Categorize and add notes later on Activity.</p>
     ${error ? `<div class="error">${esc(error)}</div>` : ''}
     <div class="row">
       <button type="button" class="primary" id="pick">Choose JSON file…</button>
@@ -302,8 +389,16 @@ function historyTable(rows) {
   </tbody></table>`
 }
 
+function categoryOptions(cats, selectedId, disabled) {
+  if (disabled) return `<option value="0">—</option>`
+  return (cats || []).map((c) =>
+    `<option value="${esc(c.id)}" ${Number(c.id) === Number(selectedId) ? 'selected' : ''}>${esc(c.name)}</option>`,
+  ).join('')
+}
+
 async function renderActivity(main) {
   const year = new Date().getFullYear()
+  const cats = await ListCategories()
   main.innerHTML = `
     <h1>Activity</h1>
     ${error ? `<div class="error">${esc(error)}</div>` : ''}
@@ -313,6 +408,7 @@ async function renderActivity(main) {
       <label>Bucket
         <select id="bucket">
           <option value="all">All</option>
+          <option value="outliers">Needs attention</option>
           <option value="income">Income</option>
           <option value="expense">Expense</option>
           <option value="buy">Buy</option>
@@ -322,49 +418,302 @@ async function renderActivity(main) {
         </select>
       </label>
       <button type="button" class="primary" id="load">Load</button>
+      <button type="button" class="secondary" id="toggleCats">Manage categories</button>
     </div>
+    <div id="catPanel" class="panel" hidden></div>
     <div id="tbl"></div>
   `
+  document.getElementById('bucket').value = activityBucket
+  const paintCats = (list) => {
+    const el = document.getElementById('catPanel')
+    el.innerHTML = `
+      <strong>Expense categories</strong>
+      <p class="muted">Budget labels only — they do not change income vs expense. Uncategorized is the default and cannot be deleted.</p>
+      <table><thead><tr><th>Name</th><th></th></tr></thead><tbody>
+        ${(list || []).map((c) => `<tr>
+          <td><input data-rename-id="${c.id}" value="${esc(c.name)}" ${c.uncategorized ? 'aria-label="Uncategorized"' : ''} /></td>
+          <td>
+            <button type="button" class="secondary" data-save-cat="${c.id}">Rename</button>
+            ${c.uncategorized ? '' : `<button type="button" class="danger" data-del-cat="${c.id}">Delete</button>`}
+          </td>
+        </tr>`).join('')}
+      </tbody></table>
+      <div class="row" style="margin-top:12px;margin-bottom:0">
+        <label>New category<input id="newCat" placeholder="e.g. Medical" /></label>
+        <button type="button" class="primary" id="addCat">Add category</button>
+      </div>
+    `
+    el.querySelectorAll('[data-save-cat]').forEach((b) => {
+      b.onclick = async () => {
+        const id = Number(b.dataset.saveCat)
+        const input = el.querySelector(`[data-rename-id="${id}"]`)
+        error = ''
+        try {
+          await RenameCategory(id, input.value)
+          await render()
+        } catch (e) {
+          error = e?.message || String(e)
+          await render()
+        }
+      }
+    })
+    el.querySelectorAll('[data-del-cat]').forEach((b) => {
+      b.onclick = async () => {
+        const ok = window.confirm('Delete this category? Rows using it will move to Uncategorized.')
+        if (!ok) return
+        error = ''
+        try {
+          await DeleteCategory(Number(b.dataset.delCat))
+          await render()
+        } catch (e) {
+          error = e?.message || String(e)
+          await render()
+        }
+      }
+    })
+    document.getElementById('addCat').onclick = async () => {
+      error = ''
+      try {
+        await CreateCategory(document.getElementById('newCat').value)
+        await render()
+      } catch (e) {
+        error = e?.message || String(e)
+        await render()
+      }
+    }
+  }
+  document.getElementById('toggleCats').onclick = () => {
+    const el = document.getElementById('catPanel')
+    el.hidden = !el.hidden
+    if (!el.hidden) paintCats(cats)
+  }
   const load = async () => {
+    activityBucket = document.getElementById('bucket').value
     const rows = await ListTransactions(
       document.getElementById('from').value,
       document.getElementById('to').value,
-      document.getElementById('bucket').value,
+      activityBucket,
     )
     const el = document.getElementById('tbl')
     if (!rows?.length) {
-      el.innerHTML = `<div class="empty">No transactions in this filter.</div>`
+      const emptyOut = activityBucket === 'outliers'
+        ? 'No unrecognized items. New Funds Paid types and uncategorized expenses will show up here.'
+        : 'No transactions in this filter.'
+      el.innerHTML = `<div class="empty">${emptyOut}</div>`
       return
     }
-    el.innerHTML = `<table><thead><tr><th>Date</th><th>Action</th><th>Symbol</th><th>Description</th><th>Bucket</th><th class="num">Amount</th></tr></thead><tbody>
-      ${rows.map((r) => `<tr>
-        <td>${esc(r.tradeDate)}</td><td>${esc(r.action)}</td><td>${esc(r.symbol)}</td>
-        <td>${esc(r.description)}</td><td>${esc(r.bucket)}</td>
+    el.innerHTML = `<table><thead><tr><th>Date</th><th>Action</th><th>Description</th><th>Bucket</th><th>Category</th><th>Note</th><th class="num">Amount</th></tr></thead><tbody>
+      ${rows.map((r) => {
+        const isExp = r.bucket === 'expense'
+        const badge = r.outlierKind === 'unrecognized_funds_paid'
+          ? '<span class="badge">Unrecognized Funds Paid</span>'
+          : (r.outlierKind === 'uncategorized' ? '<span class="badge">Uncategorized</span>' : '')
+        return `<tr class="${r.outlierKind ? 'outlier' : ''}">
+        <td>${esc(r.tradeDate)}</td>
+        <td>${esc(r.action)} ${badge}</td>
+        <td>${esc(r.description)}</td>
+        <td>${esc(r.bucket)}</td>
+        <td><select data-cat="${r.id}" ${isExp ? '' : 'disabled'}>${categoryOptions(cats, r.categoryId, !isExp)}</select></td>
+        <td><input data-note="${r.id}" value="${esc(r.note)}" /></td>
         <td class="num ${moneyClass(r.amount)}">${esc(r.amount)}</td>
-      </tr>`).join('')}
+      </tr>`
+      }).join('')}
     </tbody></table>`
+    el.querySelectorAll('select[data-cat]').forEach((sel) => {
+      sel.onchange = async () => {
+        const id = Number(sel.dataset.cat)
+        const note = el.querySelector(`input[data-note="${id}"]`)?.value || ''
+        error = ''
+        try {
+          await UpdateTransaction(id, Number(sel.value), note)
+        } catch (e) {
+          error = e?.message || String(e)
+          await render()
+        }
+      }
+    })
+    el.querySelectorAll('input[data-note]').forEach((inp) => {
+      inp.onblur = async () => {
+        const id = Number(inp.dataset.note)
+        const sel = el.querySelector(`select[data-cat="${id}"]`)
+        error = ''
+        try {
+          await UpdateTransaction(id, Number(sel?.value || 0), inp.value)
+        } catch (e) {
+          error = e?.message || String(e)
+          await render()
+        }
+      }
+    })
   }
   document.getElementById('load').onclick = () => load().catch((e) => { error = e.message; render() })
   await load()
 }
 
+async function renderDebts(main) {
+  const rows = await ListDebts()
+  const today = new Date().toISOString().slice(0, 10)
+  main.innerHTML = `
+    <h1>Debts</h1>
+    <p class="muted">Outstanding amounts the beneficiary should see alongside trust value. Updates are dated so quarterly reports use the balance on or before quarter end.</p>
+    ${error ? `<div class="error">${esc(error)}</div>` : ''}
+    <div class="panel">
+      <strong>Add debt</strong>
+      <div class="row" style="margin-bottom:0;margin-top:12px">
+        <label>Name<input id="dName" /></label>
+        <label>Original amount<input id="dOrig" placeholder="$60,000.00" /></label>
+        <label>Outstanding<input id="dOut" placeholder="$60,000.00" /></label>
+        <label>As of<input id="dAsOf" value="${today}" /></label>
+        <label>Due date (optional)<input id="dDue" placeholder="YYYY-MM-DD" /></label>
+        <label>Notes<input id="dNotes" /></label>
+        <button type="button" class="primary" id="addDebt">Add debt</button>
+      </div>
+    </div>
+    <div id="debtTbl"></div>
+  `
+  const tbl = document.getElementById('debtTbl')
+  if (!rows?.length) {
+    tbl.innerHTML = `<div class="empty">No debts yet. Add any incurred amounts so a quarterly report does not show trust value without what is already spoken for.</div>`
+  } else {
+    tbl.innerHTML = `<table><thead><tr><th>Name</th><th class="num">Original</th><th class="num">Outstanding</th><th>As of</th><th>Due</th><th>Status</th><th>Notes</th><th></th></tr></thead><tbody>
+      ${rows.map((r) => `<tr>
+        <td>${esc(r.name)}</td>
+        <td class="num">${esc(r.original)}</td>
+        <td class="num debit">${esc(r.outstanding)}</td>
+        <td>${esc(r.outstandingAsOf || '—')}</td>
+        <td>${esc(r.dueDate || '—')}</td>
+        <td>${esc(r.status === 'paid_off' ? 'Paid off' : 'Active')}</td>
+        <td>${esc(r.notes)}</td>
+        <td>
+          <button type="button" class="secondary" data-upd="${r.id}">Update outstanding</button>
+          ${r.status === 'paid_off' ? '' : `<button type="button" class="secondary" data-paid="${r.id}">Mark paid off</button>`}
+          <button type="button" class="danger" data-del="${r.id}">Delete</button>
+        </td>
+      </tr>`).join('')}
+    </tbody></table>`
+    tbl.querySelectorAll('[data-upd]').forEach((b) => {
+      b.onclick = async () => {
+        const amt = window.prompt('New outstanding amount (e.g. $40,000.00)')
+        if (amt == null || !String(amt).trim()) return
+        const asOf = window.prompt('As of date (YYYY-MM-DD)', today)
+        if (!asOf) return
+        error = ''
+        try {
+          await AddDebtBalance(Number(b.dataset.upd), amt, asOf)
+          await render()
+        } catch (e) {
+          error = e?.message || String(e)
+          await render()
+        }
+      }
+    })
+    tbl.querySelectorAll('[data-paid]').forEach((b) => {
+      b.onclick = async () => {
+        const ok = window.confirm('Mark this debt paid off? Outstanding will be set to $0.00 as of today.')
+        if (!ok) return
+        error = ''
+        try {
+          await MarkDebtPaidOff(Number(b.dataset.paid), today)
+          await render()
+        } catch (e) {
+          error = e?.message || String(e)
+          await render()
+        }
+      }
+    })
+    tbl.querySelectorAll('[data-del]').forEach((b) => {
+      b.onclick = async () => {
+        const ok = window.confirm('Delete this debt and its balance history? This cannot be undone.')
+        if (!ok) return
+        error = ''
+        try {
+          await DeleteDebt(Number(b.dataset.del))
+          await render()
+        } catch (e) {
+          error = e?.message || String(e)
+          await render()
+        }
+      }
+    })
+  }
+  document.getElementById('addDebt').onclick = async () => {
+    error = ''
+    try {
+      await CreateDebt(
+        document.getElementById('dName').value,
+        document.getElementById('dOrig').value,
+        document.getElementById('dOut').value,
+        document.getElementById('dAsOf').value,
+        document.getElementById('dDue').value,
+        document.getElementById('dNotes').value,
+      )
+      await render()
+    } catch (e) {
+      error = e?.message || String(e)
+      await render()
+    }
+  }
+}
+
 async function renderReports(main) {
   const year = new Date().getFullYear()
   let saved = await ListSavedReports()
+  let periodKind = 'quarter'
+  const qYears = []
+  for (let y = year - 4; y <= year + 1; y++) qYears.push(y)
   main.innerHTML = `
-    <h1>Reports</h1>
-    <p class="muted">Generate a period summary, then save a snapshot into the database.</p>
-    ${error ? `<div class="error">${esc(error)}</div>` : ''}
-    <div class="row">
-      <label>From<input id="from" value="${year}-01-01" /></label>
-      <label>To<input id="to" value="${new Date().toISOString().slice(0, 10)}" /></label>
+    <h1 class="no-print">Reports</h1>
+    <p class="muted no-print">Generate a calendar-quarter packet, save a snapshot, then Print → Save as PDF from the system dialog.</p>
+    ${error ? `<div class="error no-print">${esc(error)}</div>` : ''}
+    <div class="row no-print">
+      <label>Quarter
+        <select id="qKind">
+          <option value="current">Current quarter</option>
+          <option value="previous">Previous quarter</option>
+          <option value="pick">Pick year and quarter</option>
+        </select>
+      </label>
+      <label>Year
+        <select id="qYear">${qYears.map((y) => `<option value="${y}" ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select>
+      </label>
+      <label>Q
+        <select id="qNum">
+          <option value="1">Q1</option>
+          <option value="2">Q2</option>
+          <option value="3">Q3</option>
+          <option value="4">Q4</option>
+        </select>
+      </label>
+      <label>From<input id="from" /></label>
+      <label>To<input id="to" /></label>
       <button type="button" class="secondary" id="preview">Preview</button>
       <button type="button" class="primary" id="save">Save report</button>
     </div>
     <div id="previewBox"></div>
-    <h2>Saved reports</h2>
-    <div id="saved"></div>
+    <h2 class="no-print">Saved reports</h2>
+    <div id="saved" class="no-print"></div>
   `
+  const applyQuarter = async () => {
+    const kind = document.getElementById('qKind').value
+    periodKind = kind === 'pick' || kind === 'current' || kind === 'previous' ? 'quarter' : 'custom'
+    const y = Number(document.getElementById('qYear').value)
+    const q = Number(document.getElementById('qNum').value)
+    const b = await GetQuarterBounds(kind === 'pick' ? 'pick' : kind, y, q)
+    document.getElementById('from').value = b.from
+    document.getElementById('to').value = b.to
+    document.getElementById('qYear').value = String(b.year)
+    document.getElementById('qNum').value = String(b.quarter)
+  }
+  await applyQuarter()
+  document.getElementById('qKind').onchange = () => applyQuarter().catch((e) => { error = e.message; render() })
+  document.getElementById('qYear').onchange = () => {
+    document.getElementById('qKind').value = 'pick'
+    applyQuarter().catch((e) => { error = e.message; render() })
+  }
+  document.getElementById('qNum').onchange = () => {
+    document.getElementById('qKind').value = 'pick'
+    applyQuarter().catch((e) => { error = e.message; render() })
+  }
   const paintSaved = () => {
     const el = document.getElementById('saved')
     if (!saved?.length) {
@@ -385,33 +734,33 @@ async function renderReports(main) {
       b.onclick = async () => {
         const rep = await GetSavedReport(Number(b.dataset.id))
         const totals = parseSavedTotals(rep)
-        document.getElementById('previewBox').innerHTML = `
-          <div class="panel">
-            <strong>${esc(rep.title)}</strong>
-            <p class="muted">Saved ${esc(rep.generatedAt)} · snapshot (not live recompute)</p>
-            ${summaryStatsHTML(totals, rep.balance, rep.balanceAsOf)}
-          </div>`
+        document.getElementById('previewBox').innerHTML = packetHTML(
+          totals,
+          rep.title,
+          `Saved ${rep.generatedAt} · snapshot (not live recompute)`,
+        )
+        wirePrint()
       }
     })
   }
   paintSaved()
+  const wirePrint = () => {
+    const btn = document.getElementById('printPacket')
+    if (btn) btn.onclick = () => window.print()
+  }
   document.getElementById('preview').onclick = async () => {
-    const t = await GetPeriodTotals(document.getElementById('from').value, document.getElementById('to').value)
-    document.getElementById('previewBox').innerHTML = `
-      <div class="panel">
-        ${summaryStatsHTML(t, t.balance, t.balanceAsOf)}
-        <p class="muted">${esc(t.txnCount)} transactions in range · contributions are lifetime</p>
-      </div>`
+    const from = document.getElementById('from').value
+    const to = document.getElementById('to').value
+    const t = await GetPeriodTotals(from, to)
+    document.getElementById('previewBox').innerHTML = packetHTML(t, `Preview ${from} → ${to}`, '')
+    wirePrint()
   }
   document.getElementById('save').onclick = async () => {
     error = ''
     try {
-      await SavePeriodReport(
-        '',
-        'custom',
-        document.getElementById('from').value,
-        document.getElementById('to').value,
-      )
+      const from = document.getElementById('from').value
+      const to = document.getElementById('to').value
+      await SavePeriodReport('', periodKind, from, to)
       saved = await ListSavedReports()
       await render()
     } catch (e) {

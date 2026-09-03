@@ -4,8 +4,8 @@ Local desktop app (Windows + macOS) for living-trust **beneficiary reporting**:
 
 - Import Schwab-style brokerage **JSON** transaction exports
 - **Reconcile** periodic/overlapping imports (no duplicate rows)
-- Report **income (credits)**, **expenses (debits)**, **current account balance** (manual)
-- **Save reports** in embedded SQLite
+- Report **income**, **expenses by category**, **debts**, and **current account balance** (manual)
+- **Save reports** in embedded SQLite; print quarterly packets via the OS print dialog
 - **Wails** UI — bundled app
 
 ## Try it (Windows)
