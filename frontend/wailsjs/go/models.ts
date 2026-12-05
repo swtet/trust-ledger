@@ -51,6 +51,22 @@ export namespace main {
 
 export namespace store {
 	
+	export class ActionCount {
+	    action: string;
+	    count: number;
+	    descriptionSensitive: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ActionCount(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.action = source["action"];
+	        this.count = source["count"];
+	        this.descriptionSensitive = source["descriptionSensitive"];
+	    }
+	}
 	export class CategoryTotal {
 	    id: number;
 	    name: string;
@@ -179,6 +195,7 @@ export namespace store {
 	    inserted: number;
 	    skipped: number;
 	    importedAt: string;
+	    needsAttention: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ImportBatch(source);
@@ -193,6 +210,7 @@ export namespace store {
 	        this.inserted = source["inserted"];
 	        this.skipped = source["skipped"];
 	        this.importedAt = source["importedAt"];
+	        this.needsAttention = source["needsAttention"];
 	    }
 	}
 	export class PeriodTotals {
@@ -319,6 +337,7 @@ export namespace store {
 	    uncategorized: boolean;
 	    canCountAsExpense: boolean;
 	    descriptionSensitive: boolean;
+	    notExpense: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Transaction(source);
@@ -341,7 +360,66 @@ export namespace store {
 	        this.uncategorized = source["uncategorized"];
 	        this.canCountAsExpense = source["canCountAsExpense"];
 	        this.descriptionSensitive = source["descriptionSensitive"];
+	        this.notExpense = source["notExpense"];
 	    }
+	}
+	export class TransactionFilter {
+	    view: string;
+	    search: string;
+	    importBatchId: number;
+	    from: string;
+	    to: string;
+	    hiddenBuckets: string[];
+	    categoryId: number;
+	    action: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TransactionFilter(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.view = source["view"];
+	        this.search = source["search"];
+	        this.importBatchId = source["importBatchId"];
+	        this.from = source["from"];
+	        this.to = source["to"];
+	        this.hiddenBuckets = source["hiddenBuckets"];
+	        this.categoryId = source["categoryId"];
+	        this.action = source["action"];
+	    }
+	}
+	export class TransactionPage {
+	    rows: Transaction[];
+	    truncated: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TransactionPage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.rows = this.convertValues(source["rows"], Transaction);
+	        this.truncated = source["truncated"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }

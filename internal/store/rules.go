@@ -104,12 +104,16 @@ func matchAny(action, description string, rules []classRule) bool {
 
 // resolveBucket applies built-in classification, then sticky flags and trustee rules.
 // sticky is 1 only when a trustee choice or rule counted the row. Built-ins are never sticky.
-func resolveBucket(action, description string, amountCents int64, userExpense int, rules []classRule) (bucket string, sticky int) {
+// A dismissed row (notExpense = 1) stays other and is not counted by a rule.
+func resolveBucket(action, description string, amountCents int64, userExpense, notExpense int, rules []classRule) (bucket string, sticky int) {
 	b := classify.Classify(action, description)
 	if b != classify.Other {
 		return string(b), 0
 	}
 	if amountCents >= 0 {
+		return string(classify.Other), 0
+	}
+	if notExpense == 1 {
 		return string(classify.Other), 0
 	}
 	if userExpense == 1 {
@@ -158,7 +162,7 @@ func (s *Store) CountExpenseRuleMatches(action, snippet string) (int, error) {
 		return 0, nil
 	}
 	rule := classRule{Action: action, Snippet: snippet}
-	rows, err := s.db.Query(`SELECT action, COALESCE(description,''), amount_cents, COALESCE(user_expense,0) FROM transactions`)
+	rows, err := s.db.Query(`SELECT action, COALESCE(description,''), amount_cents, COALESCE(user_expense,0), COALESCE(not_expense,0) FROM transactions`)
 	if err != nil {
 		return 0, err
 	}
@@ -167,11 +171,11 @@ func (s *Store) CountExpenseRuleMatches(action, snippet string) (int, error) {
 	for rows.Next() {
 		var act, desc string
 		var amt int64
-		var sticky int
-		if err := rows.Scan(&act, &desc, &amt, &sticky); err != nil {
+		var sticky, notExpense int
+		if err := rows.Scan(&act, &desc, &amt, &sticky, &notExpense); err != nil {
 			return 0, err
 		}
-		if sticky == 1 || !eligibleForExpenseRule(act, desc, amt) || !rule.matches(act, desc) {
+		if sticky == 1 || notExpense == 1 || !eligibleForExpenseRule(act, desc, amt) || !rule.matches(act, desc) {
 			continue
 		}
 		n++
@@ -220,7 +224,7 @@ func applyRuleTx(tx *sql.Tx, rule classRule) error {
 	if err != nil {
 		return err
 	}
-	rows, err := tx.Query(`SELECT id, action, COALESCE(description,''), amount_cents, COALESCE(user_expense,0) FROM transactions`)
+	rows, err := tx.Query(`SELECT id, action, COALESCE(description,''), amount_cents, COALESCE(user_expense,0), COALESCE(not_expense,0) FROM transactions`)
 	if err != nil {
 		return err
 	}
@@ -228,12 +232,12 @@ func applyRuleTx(tx *sql.Tx, rule classRule) error {
 	for rows.Next() {
 		var id, amt int64
 		var act, desc string
-		var sticky int
-		if err := rows.Scan(&id, &act, &desc, &amt, &sticky); err != nil {
+		var sticky, notExpense int
+		if err := rows.Scan(&id, &act, &desc, &amt, &sticky, &notExpense); err != nil {
 			rows.Close()
 			return err
 		}
-		if sticky == 1 || !eligibleForExpenseRule(act, desc, amt) || !rule.matches(act, desc) {
+		if sticky == 1 || notExpense == 1 || !eligibleForExpenseRule(act, desc, amt) || !rule.matches(act, desc) {
 			continue
 		}
 		ids = append(ids, id)
@@ -283,16 +287,19 @@ func (s *Store) CountTransactionAsExpense(id int64) error {
 	defer func() { _ = tx.Rollback() }()
 	var action, description string
 	var amount int64
-	var sticky int
+	var sticky, notExpense int
 	err = tx.QueryRow(
-		`SELECT action, COALESCE(description,''), amount_cents, COALESCE(user_expense,0) FROM transactions WHERE id = ?`,
+		`SELECT action, COALESCE(description,''), amount_cents, COALESCE(user_expense,0), COALESCE(not_expense,0) FROM transactions WHERE id = ?`,
 		id,
-	).Scan(&action, &description, &amount, &sticky)
+	).Scan(&action, &description, &amount, &sticky, &notExpense)
 	if err == sql.ErrNoRows {
 		return fmt.Errorf("transaction %d not found", id)
 	}
 	if err != nil {
 		return err
+	}
+	if notExpense == 1 {
+		return fmt.Errorf("this row was marked not an expense")
 	}
 	if !eligibleForExpenseRule(action, description, amount) {
 		return fmt.Errorf("only outflows the built-in classifier leaves as other can be counted as expenses")

@@ -5,7 +5,6 @@ import {
   PreviewImportPath,
   CommitImport,
   ListImports,
-  ListTransactions,
   GetPeriodTotals,
   SavePeriodReport,
   ListSavedReports,
@@ -29,6 +28,12 @@ import {
   CreateExpenseRule,
   DeleteExpenseRule,
   CountTransactionAsExpense,
+  QueryTransactions,
+  CountNeedsAttention,
+  SetNotExpense,
+  UncountedByAction,
+  GetActivityHiddenBuckets,
+  SetActivityHiddenBuckets,
   GetQuarterBounds,
 } from '../wailsjs/go/main/App.js'
 
@@ -37,7 +42,29 @@ let page = 'dashboard'
 let importPreview = null
 let importPath = ''
 let error = ''
-let activityBucket = 'all'
+const activityFilters = {
+  view: 'all',
+  search: '',
+  importBatchId: 0,
+  datePreset: 'this-year',
+  from: '',
+  to: '',
+  categoryId: 0,
+  action: '',
+  moreOpen: false,
+}
+let hiddenBuckets = []
+let importNotice = null
+let attentionCount = 0
+let searchTimer = null
+const TYPE_LABELS = {
+  income: 'Income',
+  inflow: 'Contributions',
+  buy: 'Buys',
+  transfer: 'Transfers',
+  expense: 'Expenses',
+  other: 'Other',
+}
 let manageCatsOpen = false
 let countExpenseFor = null
 let pendingConfirm = null
@@ -55,6 +82,21 @@ function esc(s) {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
+}
+
+async function resolveActivityDates() {
+  if (activityFilters.view !== 'all') return { from: '', to: '' }
+  const today = localISODate()
+  const year = Number(today.slice(0, 4))
+  const preset = activityFilters.datePreset
+  if (preset === 'all') return { from: '', to: '' }
+  if (preset === 'last-year') return { from: `${year - 1}-01-01`, to: `${year - 1}-12-31` }
+  if (preset === 'custom') return { from: activityFilters.from || '', to: activityFilters.to || '' }
+  if (preset === 'this-quarter' || preset === 'last-quarter') {
+    const b = await GetQuarterBounds(preset === 'this-quarter' ? 'current' : 'previous', year, 1)
+    return { from: b.from, to: b.to }
+  }
+  return { from: `${year}-01-01`, to: today }
 }
 
 function localISODate() {
@@ -242,6 +284,7 @@ async function render() {
       page = b.dataset.page
       error = ''
       pendingConfirm = null
+      importNotice = null
       countExpenseFor = null
       editingDebtId = null
       debtEditError = null
@@ -273,10 +316,13 @@ async function renderDashboard(main) {
     <h1>${esc(st.trustName || 'Living Trust')}</h1>
     <p class="muted">Local DB: ${esc(st.dbPath)} · ${esc(st.transactionCount)} transactions</p>
     ${error ? `<div class="error">${esc(error)}</div>` : ''}
-    ${outliers > 0 ? `<div class="alert" role="status">
-      <span>${esc(outliers)} transaction${outliers === 1 ? '' : 's'} need attention (uncategorized expenses or unrecognized Funds Paid).</span>
+    ${importNotice ? `<div class="alert" role="status">
+      <span>Imported ${esc(importNotice.filename)}: ${esc(importNotice.inserted)} new transaction${Number(importNotice.inserted) === 1 ? '' : 's'}${Number(importNotice.needsAttention) ? `, ${esc(importNotice.needsAttention)} need attention` : '. Nothing needs attention'}.</span>
+      ${Number(importNotice.needsAttention) ? '<button type="button" class="secondary" id="reviewImport">Review this import</button>' : ''}
+    </div>` : (outliers > 0 ? `<div class="alert" role="status">
+      <span>${esc(outliers)} transaction${outliers === 1 ? '' : 's'} need attention (outflows not yet counted or uncategorized expenses).</span>
       <button type="button" class="secondary" id="gotoOutliers">Review on Activity</button>
-    </div>` : ''}
+    </div>` : '')}
     ${summaryStatsHTML(
       { ...ytd, debtOutstanding: st.debtOutstanding, netAvailable: st.netAvailable },
       bal ? bal.amount : (ytd.balance || '—'),
@@ -307,7 +353,25 @@ async function renderDashboard(main) {
   if (goOut) {
     goOut.onclick = () => {
       page = 'activity'
-      activityBucket = 'outliers'
+      activityFilters.view = 'attention'
+      activityFilters.importBatchId = 0
+      activityFilters.action = ''
+      activityFilters.search = ''
+      importNotice = null
+      error = ''
+      render()
+    }
+  }
+  const reviewImport = document.getElementById('reviewImport')
+  if (reviewImport && importNotice) {
+    const batchId = importNotice.batchId
+    reviewImport.onclick = () => {
+      page = 'activity'
+      activityFilters.view = 'attention'
+      activityFilters.importBatchId = Number(batchId) || 0
+      activityFilters.action = ''
+      activityFilters.search = ''
+      importNotice = null
       error = ''
       render()
     }
@@ -421,12 +485,18 @@ function wirePreviewActions() {
   btn.onclick = async () => {
     error = ''
     try {
-      await CommitImport(
+      const batch = await CommitImport(
         importPath,
         document.getElementById('impBal').value,
         document.getElementById('impAsOf').value,
         document.getElementById('impNote').value,
       )
+      importNotice = {
+        filename: batch?.filename || '',
+        inserted: batch?.inserted || 0,
+        needsAttention: batch?.needsAttention || 0,
+        batchId: batch?.id || 0,
+      }
       importPreview = null
       importPath = ''
       page = 'dashboard'
@@ -453,33 +523,98 @@ function categoryOptions(cats, selectedId, disabled) {
 }
 
 async function renderActivity(main) {
-  const year = new Date().getFullYear()
   const cats = await ListCategories()
+  const imports = await ListImports()
+  hiddenBuckets = await GetActivityHiddenBuckets()
+  attentionCount = await CountNeedsAttention()
+  const attention = activityFilters.view === 'attention'
+  const moreCount = (hiddenBuckets.length ? 1 : 0) + (Number(activityFilters.categoryId) ? 1 : 0)
+  const importOptions = [`<option value="0">All imports</option>`].concat((imports || []).map((b, i) =>
+    `<option value="${esc(b.id)}">${i === 0 ? 'Latest · ' : ''}${esc(b.filename)}</option>`,
+  ))
   main.innerHTML = `
-    <h1>Activity</h1>
-    ${error ? `<div class="error">${esc(error)}</div>` : ''}
-    <div class="row">
-      <label>From<input id="from" value="${year}-01-01" /></label>
-      <label>To<input id="to" value="${localISODate()}" /></label>
-      <label>Bucket
-        <select id="bucket">
-          <option value="all">All</option>
-          <option value="outliers">Needs attention</option>
-          <option value="income">Income</option>
-          <option value="expense">Expense</option>
-          <option value="buy">Buy</option>
-          <option value="inflow">Inflow</option>
-          <option value="transfer">Transfer</option>
-          <option value="other">Other</option>
-        </select>
-      </label>
-      <button type="button" class="primary" id="load">Load</button>
+    <div class="page-head">
+      <h1>Activity</h1>
       <button type="button" class="secondary" id="toggleCats">Manage categories</button>
     </div>
+    ${error ? `<div class="error">${esc(error)}</div>` : ''}
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tabAttention" aria-selected="${attention ? 'true' : 'false'}">Needs attention <span id="attnCount">${esc(attentionCount)}</span></button>
+      <button type="button" role="tab" id="tabAll" aria-selected="${attention ? 'false' : 'true'}">All transactions</button>
+    </div>
+    <div class="row">
+      <label>Search<input id="actSearch" value="${esc(activityFilters.search)}" placeholder="description or action" /></label>
+      <label>Import<select id="actImport">${importOptions.join('')}</select></label>
+      ${attention ? '' : `<label>Dates<select id="actDates">
+        <option value="this-year">This year</option>
+        <option value="last-year">Last year</option>
+        <option value="this-quarter">This quarter</option>
+        <option value="last-quarter">Last quarter</option>
+        <option value="all">All dates</option>
+        <option value="custom">Custom range</option>
+      </select></label>
+      ${activityFilters.datePreset === 'custom' ? `<label>From<input id="actFrom" type="date" value="${esc(activityFilters.from)}" /></label><label>To<input id="actTo" type="date" value="${esc(activityFilters.to)}" /></label>` : ''}
+      <button type="button" class="secondary" id="moreFilters">More filters${moreCount ? ` · ${moreCount}` : ''}</button>`}
+    </div>
+    <div id="morePanel" class="panel" ${activityFilters.moreOpen && !attention ? '' : 'hidden'}></div>
+    <div id="chips"></div>
+    <div id="uncounted"></div>
     <div id="catPanel" class="panel" hidden></div>
     <div id="tbl"></div>
   `
-  document.getElementById('bucket').value = activityBucket
+  document.getElementById('actImport').value = String(activityFilters.importBatchId || 0)
+  if (!attention) {
+    const dates = document.getElementById('actDates')
+    if (dates) dates.value = activityFilters.datePreset
+  }
+  document.getElementById('tabAttention').onclick = () => {
+    activityFilters.view = 'attention'
+    render()
+  }
+  document.getElementById('tabAll').onclick = () => {
+    activityFilters.view = 'all'
+    render()
+  }
+  const search = document.getElementById('actSearch')
+  search.oninput = () => {
+    clearTimeout(searchTimer)
+    searchTimer = setTimeout(() => {
+      activityFilters.search = search.value
+      load().catch((e) => { error = e.message; render() })
+    }, 250)
+  }
+  search.onkeydown = (ev) => {
+    if (ev.key === 'Escape') {
+      activityFilters.search = ''
+      search.value = ''
+      load().catch((e) => { error = e.message; render() })
+    }
+  }
+  document.getElementById('actImport').onchange = () => {
+    activityFilters.importBatchId = Number(document.getElementById('actImport').value) || 0
+    if (!attention && activityFilters.importBatchId) activityFilters.datePreset = 'all'
+    if (!attention && activityFilters.importBatchId) render()
+    else load().catch((e) => { error = e.message; render() })
+  }
+  const datesEl = document.getElementById('actDates')
+  if (datesEl) {
+    datesEl.onchange = () => {
+      activityFilters.datePreset = datesEl.value
+      if (datesEl.value === 'custom') render()
+      else load().catch((e) => { error = e.message; render() })
+    }
+  }
+  const fromEl = document.getElementById('actFrom')
+  const toEl = document.getElementById('actTo')
+  if (fromEl) fromEl.onchange = () => { activityFilters.from = fromEl.value; load().catch((e) => { error = e.message; render() }) }
+  if (toEl) toEl.onchange = () => { activityFilters.to = toEl.value; load().catch((e) => { error = e.message; render() }) }
+  const moreBtn = document.getElementById('moreFilters')
+  if (moreBtn) {
+    moreBtn.onclick = () => {
+      activityFilters.moreOpen = !activityFilters.moreOpen
+      render()
+    }
+  }
   const paintCats = async (list) => {
     const rules = await ListExpenseRules()
     const el = document.getElementById('catPanel')
@@ -575,19 +710,171 @@ async function renderActivity(main) {
     document.getElementById('catPanel').hidden = false
     paintCats(cats)
   }
+  const paintMore = () => {
+    const panel = document.getElementById('morePanel')
+    if (!panel || panel.hidden) return
+    const checked = (key) => !hiddenBuckets.includes(key)
+    panel.innerHTML = `
+      <div class="row tight">
+        <span class="muted">Show types</span>
+        ${Object.entries(TYPE_LABELS).map(([key, label]) =>
+          `<label class="choice"><input type="checkbox" data-type="${key}" ${checked(key) ? 'checked' : ''} /> ${esc(label)}</label>`,
+        ).join('')}
+      </div>
+      <div class="row tight">
+        <label>Category<select id="actCat">
+          <option value="0">Any category</option>
+          ${(cats || []).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}
+        </select></label>
+        <button type="button" class="secondary" id="moreDone">Done</button>
+      </div>
+    `
+    const catSel = document.getElementById('actCat')
+    catSel.value = String(activityFilters.categoryId || 0)
+    catSel.onchange = () => {
+      activityFilters.categoryId = Number(catSel.value) || 0
+      load().catch((e) => { error = e.message; render() })
+    }
+    panel.querySelectorAll('[data-type]').forEach((box) => {
+      box.onchange = async () => {
+        const key = box.dataset.type
+        const next = new Set(hiddenBuckets)
+        if (box.checked) next.delete(key)
+        else next.add(key)
+        if (next.size >= Object.keys(TYPE_LABELS).length) {
+          box.checked = true
+          return
+        }
+        hiddenBuckets = [...next]
+        error = ''
+        try {
+          await SetActivityHiddenBuckets(hiddenBuckets)
+          await load()
+        } catch (e) {
+          error = e?.message || String(e)
+          await render()
+        }
+      }
+    })
+    document.getElementById('moreDone').onclick = () => {
+      activityFilters.moreOpen = false
+      render()
+    }
+  }
+  const paintChips = () => {
+    const el = document.getElementById('chips')
+    if (!el) return
+    const chips = []
+    if (hiddenBuckets.length) {
+      const names = hiddenBuckets.map((k) => TYPE_LABELS[k] || k).join(', ')
+      chips.push(`<span class="chip">Hidden: ${esc(names)} <button type="button" data-chip="hidden" aria-label="Remove filter: hidden types">×</button></span>`)
+    }
+    if (Number(activityFilters.categoryId)) {
+      const cat = (cats || []).find((c) => Number(c.id) === Number(activityFilters.categoryId))
+      chips.push(`<span class="chip">Category: ${esc(cat?.name || 'Category')} <button type="button" data-chip="category" aria-label="Remove filter: Category ${esc(cat?.name || '')}">×</button></span>`)
+    }
+    if (activityFilters.action) {
+      chips.push(`<span class="chip">Type: ${esc(activityFilters.action)} <button type="button" data-chip="action" aria-label="Remove filter: type ${esc(activityFilters.action)}">×</button></span>`)
+    }
+    if (!chips.length) {
+      el.innerHTML = ''
+      return
+    }
+    el.className = 'chips'
+    el.innerHTML = `${chips.join('')} <button type="button" class="secondary" id="clearFilters">Clear filters</button>`
+    el.querySelector('[data-chip="hidden"]')?.addEventListener('click', async () => {
+      hiddenBuckets = []
+      await SetActivityHiddenBuckets([])
+      render()
+    })
+    el.querySelector('[data-chip="category"]')?.addEventListener('click', () => {
+      activityFilters.categoryId = 0
+      render()
+    })
+    el.querySelector('[data-chip="action"]')?.addEventListener('click', () => {
+      activityFilters.action = ''
+      render()
+    })
+    document.getElementById('clearFilters').onclick = () => {
+      activityFilters.search = ''
+      activityFilters.importBatchId = 0
+      activityFilters.datePreset = 'this-year'
+      activityFilters.categoryId = 0
+      activityFilters.action = ''
+      render()
+    }
+  }
+  paintMore()
   const load = async () => {
-    activityBucket = document.getElementById('bucket').value
-    const rows = await ListTransactions(
-      document.getElementById('from').value,
-      document.getElementById('to').value,
-      activityBucket,
-    )
+    const dates = await resolveActivityDates()
+    const pageResult = await QueryTransactions({
+      view: activityFilters.view,
+      search: activityFilters.search,
+      importBatchId: Number(activityFilters.importBatchId) || 0,
+      from: dates.from,
+      to: dates.to,
+      hiddenBuckets: activityFilters.view === 'all' ? hiddenBuckets : [],
+      categoryId: activityFilters.view === 'all' ? Number(activityFilters.categoryId) || 0 : 0,
+      action: activityFilters.action || '',
+    })
+    const rows = pageResult?.rows || []
+    attentionCount = await CountNeedsAttention()
+    const countEl = document.getElementById('attnCount')
+    if (countEl) countEl.textContent = String(attentionCount)
+    const uncountedEl = document.getElementById('uncounted')
+    if (uncountedEl) {
+      if (activityFilters.view !== 'attention') {
+        uncountedEl.innerHTML = ''
+      } else {
+        const groups = await UncountedByAction(Number(activityFilters.importBatchId) || 0)
+        uncountedEl.innerHTML = groups?.length ? `<div class="panel"><strong>Not yet counted</strong>
+          ${groups.map((g) => `<div class="row tight">
+            <button type="button" class="secondary" data-type-filter="${esc(g.action)}">${esc(g.action)}</button>
+            <span>${esc(g.count)}</span>
+            ${g.descriptionSensitive
+              ? `<button type="button" class="secondary" data-review-type="${esc(g.action)}">Review rows</button>`
+              : (pendingConfirm?.kind === 'count-all' && pendingConfirm.action === g.action
+                ? confirmHTML(`Count all ${g.count} ${g.action} rows and future imports as expenses?`, 'Count all as expenses')
+                : `<button type="button" class="secondary" data-count-all="${esc(g.action)}" data-count-n="${esc(g.count)}">Count all as expenses</button>`)}
+          </div>`).join('')}
+        </div>` : ''
+        uncountedEl.querySelectorAll('[data-type-filter],[data-review-type]').forEach((b) => {
+          b.onclick = () => {
+            activityFilters.action = b.dataset.typeFilter || b.dataset.reviewType
+            load().catch((e) => { error = e.message; render() })
+          }
+        })
+        uncountedEl.querySelectorAll('[data-count-all]').forEach((b) => {
+          b.onclick = () => {
+            pendingConfirm = { kind: 'count-all', action: b.dataset.countAll, count: Number(b.dataset.countN) }
+            load().catch((e) => { error = e.message; render() })
+          }
+        })
+        const countAction = pendingConfirm?.kind === 'count-all' ? pendingConfirm.action : ''
+        bindConfirm(uncountedEl, () => CreateExpenseRule(countAction, ''))
+      }
+    }
+    paintChips()
     const el = document.getElementById('tbl')
+    const filtered = !!(activityFilters.search || activityFilters.importBatchId || activityFilters.action || activityFilters.categoryId || hiddenBuckets.length || activityFilters.datePreset !== 'this-year')
     if (!rows?.length) {
-      const emptyOut = activityBucket === 'outliers'
-        ? 'No unrecognized items. New Funds Paid types and uncategorized expenses will show up here.'
-        : 'No transactions in this filter.'
-      el.innerHTML = `<div class="empty">${emptyOut}</div>`
+      let emptyOut = 'No transactions match these filters.'
+      if (activityFilters.view === 'attention' && activityFilters.search) emptyOut = `No matches for “${activityFilters.search}”.`
+      else if (activityFilters.view === 'attention' && activityFilters.importBatchId) emptyOut = 'Nothing in this import needs attention.'
+      else if (activityFilters.view === 'attention') emptyOut = 'Nothing needs attention. After an import, outflows not yet counted and uncategorized expenses show up here.'
+      else if (!imports?.length && !filtered) emptyOut = 'No transactions yet. Import a file on the Import page.'
+      el.innerHTML = `<div class="empty">${esc(emptyOut)}${filtered ? ' <button type="button" class="secondary" id="clearEmpty">Clear filters</button>' : ''}</div>`
+      const clearEmpty = document.getElementById('clearEmpty')
+      if (clearEmpty) {
+        clearEmpty.onclick = () => {
+          activityFilters.search = ''
+          activityFilters.importBatchId = 0
+          activityFilters.action = ''
+          activityFilters.categoryId = 0
+          activityFilters.datePreset = 'this-year'
+          render()
+        }
+      }
       return
     }
     const openRow = rows.find((r) => Number(r.id) === Number(countExpenseFor))
@@ -611,16 +898,19 @@ async function renderActivity(main) {
           </div>
         </div>`
       }
+      if (r.notExpense) {
+        return `<span>Not an expense</span> <button type="button" class="secondary" data-undo-dismiss="${r.id}">Undo</button>`
+      }
       if (r.canCountAsExpense) {
-        return `<button type="button" class="secondary" data-open-count="${r.id}">Count as expense</button>`
+        return `<button type="button" class="secondary" data-open-count="${r.id}">Count as expense</button> <button type="button" class="secondary" data-dismiss="${r.id}">Not an expense</button>`
       }
       const isExp = r.bucket === 'expense'
       return `<select data-cat="${r.id}" ${isExp ? '' : 'disabled'}>${categoryOptions(cats, r.categoryId, !isExp)}</select>`
     }
     el.innerHTML = `<table><thead><tr><th>Date</th><th>Action</th><th>Description</th><th>Bucket</th><th>Category</th><th>Note</th><th class="num">Amount</th></tr></thead><tbody>
       ${rows.map((r) => {
-        const badge = r.outlierKind === 'unrecognized_funds_paid'
-          ? '<span class="badge">Unrecognized Funds Paid</span>'
+        const badge = r.outlierKind === 'not_counted'
+          ? '<span class="badge">Not counted</span>'
           : (r.outlierKind === 'uncategorized' ? '<span class="badge">Uncategorized</span>' : '')
         return `<tr class="${r.outlierKind ? 'outlier' : ''}">
         <td>${esc(r.tradeDate)}</td>
@@ -633,6 +923,30 @@ async function renderActivity(main) {
       </tr>`
       }).join('')}
     </tbody></table>`
+    el.querySelectorAll('[data-dismiss]').forEach((b) => {
+      b.onclick = async () => {
+        error = ''
+        try {
+          await SetNotExpense(Number(b.dataset.dismiss), true)
+          await load()
+        } catch (e) {
+          error = e?.message || String(e)
+          await render()
+        }
+      }
+    })
+    el.querySelectorAll('[data-undo-dismiss]').forEach((b) => {
+      b.onclick = async () => {
+        error = ''
+        try {
+          await SetNotExpense(Number(b.dataset.undoDismiss), false)
+          await load()
+        } catch (e) {
+          error = e?.message || String(e)
+          await render()
+        }
+      }
+    })
     el.querySelectorAll('[data-open-count]').forEach((b) => {
       b.onclick = () => {
         countExpenseFor = Number(b.dataset.openCount)
@@ -726,7 +1040,6 @@ async function renderActivity(main) {
       }
     })
   }
-  document.getElementById('load').onclick = () => load().catch((e) => { error = e.message; render() })
   await load()
 }
 

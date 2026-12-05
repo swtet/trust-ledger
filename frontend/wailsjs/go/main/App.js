@@ -14,6 +14,10 @@ export function CountExpenseRuleMatches(arg1, arg2) {
   return window['go']['main']['App']['CountExpenseRuleMatches'](arg1, arg2);
 }
 
+export function CountNeedsAttention() {
+  return window['go']['main']['App']['CountNeedsAttention']();
+}
+
 export function CountTransactionAsExpense(arg1) {
   return window['go']['main']['App']['CountTransactionAsExpense'](arg1);
 }
@@ -40,6 +44,10 @@ export function DeleteDebt(arg1) {
 
 export function DeleteExpenseRule(arg1) {
   return window['go']['main']['App']['DeleteExpenseRule'](arg1);
+}
+
+export function GetActivityHiddenBuckets() {
+  return window['go']['main']['App']['GetActivityHiddenBuckets']();
 }
 
 export function GetPeriodTotals(arg1, arg2) {
@@ -94,6 +102,10 @@ export function PreviewImportPath(arg1) {
   return window['go']['main']['App']['PreviewImportPath'](arg1);
 }
 
+export function QueryTransactions(arg1) {
+  return window['go']['main']['App']['QueryTransactions'](arg1);
+}
+
 export function RenameCategory(arg1, arg2) {
   return window['go']['main']['App']['RenameCategory'](arg1, arg2);
 }
@@ -106,12 +118,24 @@ export function SavePeriodReport(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['SavePeriodReport'](arg1, arg2, arg3, arg4);
 }
 
+export function SetActivityHiddenBuckets(arg1) {
+  return window['go']['main']['App']['SetActivityHiddenBuckets'](arg1);
+}
+
 export function SetBalance(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetBalance'](arg1, arg2, arg3);
 }
 
+export function SetNotExpense(arg1, arg2) {
+  return window['go']['main']['App']['SetNotExpense'](arg1, arg2);
+}
+
 export function SetTrustName(arg1) {
   return window['go']['main']['App']['SetTrustName'](arg1);
+}
+
+export function UncountedByAction(arg1) {
+  return window['go']['main']['App']['UncountedByAction'](arg1);
 }
 
 export function UndoLastImport() {

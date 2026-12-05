@@ -96,7 +96,7 @@ func TestSchwabCheckExpenseCategoriesDebtsAndQuarter(t *testing.T) {
 	if check.CategoryID != uncat || check.OutlierKind != "uncategorized" {
 		t.Fatalf("check category=%d outlier=%s", check.CategoryID, check.OutlierKind)
 	}
-	if wire == nil || wire.Bucket != "other" || wire.OutlierKind != "unrecognized_funds_paid" {
+	if wire == nil || wire.Bucket != "other" || wire.OutlierKind != "not_counted" {
 		t.Fatalf("wire bucket=%v outlier=%s", wire.Bucket, wire.OutlierKind)
 	}
 
@@ -177,7 +177,7 @@ func TestSchwabCheckExpenseCategoriesDebtsAndQuarter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(outliers) != 1 || outliers[0].OutlierKind != "unrecognized_funds_paid" {
+	if len(outliers) != 1 || outliers[0].OutlierKind != "not_counted" {
 		t.Fatalf("outlier filter=%+v", outliers)
 	}
 

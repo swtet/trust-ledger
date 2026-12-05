@@ -410,6 +410,48 @@ func (a *App) CountTransactionAsExpense(id int64) error {
 	return a.store.CountTransactionAsExpense(id)
 }
 
+func (a *App) QueryTransactions(f store.TransactionFilter) (*store.TransactionPage, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	return a.store.QueryTransactions(f)
+}
+
+func (a *App) CountNeedsAttention() (int, error) {
+	if err := a.requireStore(); err != nil {
+		return 0, err
+	}
+	return a.store.CountOutliers()
+}
+
+func (a *App) SetNotExpense(id int64, dismissed bool) error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	return a.store.SetNotExpense(id, dismissed)
+}
+
+func (a *App) UncountedByAction(importBatchID int64) ([]store.ActionCount, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	return a.store.UncountedByAction(importBatchID)
+}
+
+func (a *App) GetActivityHiddenBuckets() ([]string, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	return a.store.ActivityHiddenBuckets()
+}
+
+func (a *App) SetActivityHiddenBuckets(buckets []string) error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	return a.store.SetActivityHiddenBuckets(buckets)
+}
+
 type QuarterBounds struct {
 	From    string `json:"from"`
 	To      string `json:"to"`

@@ -23,13 +23,14 @@ type Store struct {
 }
 
 type ImportBatch struct {
-	ID         int64  `json:"id"`
-	Filename   string `json:"filename"`
-	FromDate   string `json:"fromDate"`
-	ToDate     string `json:"toDate"`
-	Inserted   int    `json:"inserted"`
-	Skipped    int    `json:"skipped"`
-	ImportedAt string `json:"importedAt"`
+	ID             int64  `json:"id"`
+	Filename       string `json:"filename"`
+	FromDate       string `json:"fromDate"`
+	ToDate         string `json:"toDate"`
+	Inserted       int    `json:"inserted"`
+	Skipped        int    `json:"skipped"`
+	ImportedAt     string `json:"importedAt"`
+	NeedsAttention int    `json:"needsAttention"`
 }
 
 type BalanceSnapshot struct {
@@ -57,6 +58,7 @@ type Transaction struct {
 	Uncategorized        bool   `json:"uncategorized"`
 	CanCountAsExpense    bool   `json:"canCountAsExpense"`
 	DescriptionSensitive bool   `json:"descriptionSensitive"`
+	NotExpense           bool   `json:"notExpense"`
 }
 
 type CategoryTotal struct {
@@ -196,6 +198,9 @@ INSERT OR IGNORE INTO meta(key, value) VALUES('schema_version', '1');
 	if err := s.migrateV3(); err != nil {
 		return err
 	}
+	if err := s.migrateV4(); err != nil {
+		return err
+	}
 	if err := s.reclassifyBuckets(); err != nil {
 		return err
 	}
@@ -253,7 +258,7 @@ func (s *Store) reclassifyBuckets() error {
 	if err != nil {
 		return err
 	}
-	rows, err := s.db.Query(`SELECT id, action, COALESCE(description,''), amount_cents, COALESCE(user_expense,0), bucket FROM transactions`)
+	rows, err := s.db.Query(`SELECT id, action, COALESCE(description,''), amount_cents, COALESCE(user_expense,0), COALESCE(not_expense,0), bucket FROM transactions`)
 	if err != nil {
 		return err
 	}
@@ -267,11 +272,11 @@ func (s *Store) reclassifyBuckets() error {
 	for rows.Next() {
 		var id, amt int64
 		var action, desc, bucket string
-		var sticky int
-		if err := rows.Scan(&id, &action, &desc, &amt, &sticky, &bucket); err != nil {
+		var sticky, notExpense int
+		if err := rows.Scan(&id, &action, &desc, &amt, &sticky, &notExpense, &bucket); err != nil {
 			return err
 		}
-		wantBucket, wantSticky := resolveBucket(action, desc, amt, sticky, rules)
+		wantBucket, wantSticky := resolveBucket(action, desc, amt, sticky, notExpense, rules)
 		if bucket != wantBucket || sticky != wantSticky {
 			updates = append(updates, row{id: id, bucket: wantBucket, sticky: wantSticky})
 		}
@@ -343,7 +348,7 @@ func (s *Store) CommitImport(filename string, header *importdata.File, txns []im
 		if t.AsOfDate != nil {
 			asOf = t.AsOfDate.Format("2006-01-02")
 		}
-		bucket, sticky := resolveBucket(t.Action, t.Description, int64(t.AmountCents), 0, rules)
+		bucket, sticky := resolveBucket(t.Action, t.Description, int64(t.AmountCents), 0, 0, rules)
 		var catID any
 		if bucket == string(classify.Expense) {
 			catID = uncatID
@@ -395,9 +400,13 @@ INSERT INTO transactions(
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	needs, err := s.countAttention(batchID)
+	if err != nil {
+		return nil, err
+	}
 	return &ImportBatch{
 		ID: batchID, Filename: filename, FromDate: header.FromDate, ToDate: header.ToDate,
-		Inserted: inserted, Skipped: skipped, ImportedAt: now,
+		Inserted: inserted, Skipped: skipped, ImportedAt: now, NeedsAttention: needs,
 	}, nil
 }
 
@@ -559,53 +568,21 @@ func (s *Store) SetTrustName(name string) error {
 }
 
 func (s *Store) ListTransactions(from, to, bucket string) ([]Transaction, error) {
-	q := `SELECT t.id, t.trade_date, t.action, COALESCE(t.symbol,''), COALESCE(t.description,''), t.amount_cents, t.bucket,
- COALESCE(t.category_id,0), COALESCE(c.name,''), COALESCE(c.is_uncategorized,0), COALESCE(t.note,'')
- FROM transactions t
- LEFT JOIN expense_categories c ON c.id = t.category_id
- WHERE 1=1`
-	args := []any{}
-	if from != "" {
-		q += ` AND t.trade_date >= ?`
-		args = append(args, from)
-	}
-	if to != "" {
-		q += ` AND t.trade_date <= ?`
-		args = append(args, to)
-	}
-	if bucket == "outliers" {
-		uid, err := s.uncategorizedID()
-		if err != nil {
-			return nil, err
-		}
-		q += ` AND ((t.action = ? AND t.bucket = ?) OR (t.bucket = ? AND (t.category_id IS NULL OR t.category_id = ?)))`
-		args = append(args, classify.ActionFundsPaid, string(classify.Other), string(classify.Expense), uid)
+	f := TransactionFilter{View: "all", From: from, To: to}
+	exact := ""
+	if bucket == "outliers" || bucket == "attention" {
+		f.View = "attention"
 	} else if bucket != "" && bucket != "all" {
-		q += ` AND t.bucket = ?`
-		args = append(args, bucket)
+		exact = bucket
 	}
-	q += ` ORDER BY t.trade_date DESC, t.id DESC`
-	rows, err := s.db.Query(q, args...)
+	page, err := s.queryTransactions(f, exact)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []Transaction
-	for rows.Next() {
-		var t Transaction
-		var uncat int
-		if err := rows.Scan(&t.ID, &t.TradeDate, &t.Action, &t.Symbol, &t.Description, &t.AmountCents, &t.Bucket,
-			&t.CategoryID, &t.CategoryName, &uncat, &t.Note); err != nil {
-			return nil, err
-		}
-		t.Amount = money.Format(money.Cents(t.AmountCents))
-		t.Uncategorized = uncat == 1 || (t.Bucket == string(classify.Expense) && t.CategoryID == 0)
-		t.OutlierKind = outlierKind(t.Action, t.Bucket, t.Uncategorized)
-		t.CanCountAsExpense = t.Bucket == string(classify.Other) && t.AmountCents < 0
-		t.DescriptionSensitive = classify.DescriptionSensitive(t.Action)
-		out = append(out, t)
+	if page.Rows == nil {
+		return []Transaction{}, nil
 	}
-	return out, rows.Err()
+	return page.Rows, nil
 }
 
 func (s *Store) PeriodTotals(from, to string) (*PeriodTotals, error) {

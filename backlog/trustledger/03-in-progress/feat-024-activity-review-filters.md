@@ -1,5 +1,5 @@
 ---
-status: plan-ready
+status: in-progress
 title: "Activity review filters"
 type: feature
 priority: medium
@@ -14,7 +14,7 @@ blocked: false
 plan_ready_basis: shaped
 plan_ready_verified_at: 2026-12-02
 plan_ready_verified_by: agent
-last_updated: 2026-12-02
+last_updated: 2026-12-05
 ---
 
 ## Open Questions / Risks
@@ -282,3 +282,4 @@ Standalone Go + Wails app under `source/trust-ledger`. No Lyo HTTP or SDK. Build
 ## Change Log
 
 - 2026-12-02: Created and shaped from developer request; all eight suggested improvements in scope, clean filter interface required
+- 2026-12-05: Implemented on `feat/feat-023-expense-rules-activity-filters`. `go test ./internal/...` and `wails build` passed on Windows. Live-window screenshots were not captured this session.

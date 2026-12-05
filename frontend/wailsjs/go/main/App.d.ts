@@ -9,6 +9,8 @@ export function CommitImport(arg1:string,arg2:string,arg3:string,arg4:string):Pr
 
 export function CountExpenseRuleMatches(arg1:string,arg2:string):Promise<number>;
 
+export function CountNeedsAttention():Promise<number>;
+
 export function CountTransactionAsExpense(arg1:number):Promise<void>;
 
 export function CreateCategory(arg1:string):Promise<store.ExpenseCategory>;
@@ -22,6 +24,8 @@ export function DeleteCategory(arg1:number):Promise<void>;
 export function DeleteDebt(arg1:number):Promise<void>;
 
 export function DeleteExpenseRule(arg1:number):Promise<void>;
+
+export function GetActivityHiddenBuckets():Promise<Array<string>>;
 
 export function GetPeriodTotals(arg1:string,arg2:string):Promise<store.PeriodTotals>;
 
@@ -49,15 +53,23 @@ export function PickImportFile():Promise<string>;
 
 export function PreviewImportPath(arg1:string):Promise<main.ImportPreviewResult>;
 
+export function QueryTransactions(arg1:store.TransactionFilter):Promise<store.TransactionPage>;
+
 export function RenameCategory(arg1:number,arg2:string):Promise<void>;
 
 export function ResetDatabase():Promise<void>;
 
 export function SavePeriodReport(arg1:string,arg2:string,arg3:string,arg4:string):Promise<store.SavedReport>;
 
+export function SetActivityHiddenBuckets(arg1:Array<string>):Promise<void>;
+
 export function SetBalance(arg1:string,arg2:string,arg3:string):Promise<void>;
 
+export function SetNotExpense(arg1:number,arg2:boolean):Promise<void>;
+
 export function SetTrustName(arg1:string):Promise<void>;
+
+export function UncountedByAction(arg1:number):Promise<Array<store.ActionCount>>;
 
 export function UndoLastImport():Promise<store.ImportBatch>;
 

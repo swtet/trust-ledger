@@ -191,24 +191,12 @@ func (s *Store) UpdateTransaction(id int64, categoryID int64, note string) error
 }
 
 func (s *Store) CountOutliers() (int, error) {
-	uid, err := s.uncategorizedID()
-	if err != nil {
-		return 0, err
-	}
-	var n int
-	err = s.db.QueryRow(`
-SELECT COUNT(1) FROM transactions
-WHERE (action=? AND bucket=?)
-   OR (bucket=? AND (category_id IS NULL OR category_id=?))`,
-		classify.ActionFundsPaid, string(classify.Other),
-		string(classify.Expense), uid,
-	).Scan(&n)
-	return n, err
+	return s.countAttention(0)
 }
 
-func outlierKind(action, bucket string, uncat bool) string {
-	if action == classify.ActionFundsPaid && bucket == string(classify.Other) {
-		return "unrecognized_funds_paid"
+func outlierKind(bucket string, uncat bool, amount int64, notExpense bool) string {
+	if bucket == string(classify.Other) && amount < 0 && !notExpense {
+		return "not_counted"
 	}
 	if bucket == string(classify.Expense) && uncat {
 		return "uncategorized"
