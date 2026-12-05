@@ -13,14 +13,16 @@ phases:
   - feat-020
   - feat-021
   - feat-022
+  - feat-023
+  - feat-024
 plan_ready_basis: shaped
 plan_ready_verified_at: 2026-09-03
-last_updated: 2026-09-03
+last_updated: 2026-12-02
 ---
 
 ## Open Questions / Risks
 
-- [x] Funds Paid: classify **Schwab One checks only** (description match, extra spaces / minor variants). Other Funds Paid stay `other` until seen.
+- [x] Funds Paid: classify **Schwab One checks only** (description match, extra spaces / minor variants). Other Funds Paid stay `other` until the trustee marks them (see feat-023).
 - [x] Outliers: **both** uncategorized expense checks **and** unrecognized `Funds Paid`.
 - [x] Categories are **budget labels**, separate from accounting **bucket**. Seed a short renameable list.
 - [x] Edit category and notes **after import** on Activity (including older rows).
@@ -62,11 +64,13 @@ Reports
 | 2 | feat-020 | Expense categories + per-transaction notes on Activity |
 | 3 | feat-021 | Debts register + dated outstanding |
 | 4 | feat-022 | Quarterly packet + print |
+| — | feat-023 | Trustee expense-type rules; debt edit; all-time dashboard debt total |
+| — | feat-024 | Activity review filters: Needs attention to-do list, import scope, hidden types, search |
 
 ## Out of scope (this epic)
 
 - Budget targets / envelopes / alerts
-- Auto-categorize rules (remember pattern → category)
+- Auto-categorize rules (remember pattern → category). [feat-023](../02-plan-ready/feat-023-expense-type-rules-and-debt-fixes.md) adds trustee rules that mark a transaction type as an expense; the trustee still picks the category.
 - Linking imported payments to reduce a debt
 - In-app PDF file generation (`feat-012` stays icebox)
 - Positions / live broker sync
@@ -94,8 +98,12 @@ Solution reference: `docs/reference/epic-018.md` (epic-level) plus per-story `do
 - Developer agreement (2026-09-03 chat): checks-only Funds Paid, outlier C, seeded categories, Activity edits, debts option B, calendar quarters, print dialog, income+expense packet, net available
 - [docs/research/schema-notes.md](../../../docs/research/schema-notes.md)
 - Icebox [feat-012](../05-icebox/feat-012-optional-pdf-export.md) — file export remains optional; print is feat-022
+- Follow-on [feat-023](../02-plan-ready/feat-023-expense-type-rules-and-debt-fixes.md) — in-app expense types, debt notes and outstanding edit, all-time dashboard debt total
+- Follow-on [feat-024](../02-plan-ready/feat-024-activity-review-filters.md) — Activity review filters (after feat-023)
 
 ## Change Log
 
 - 2026-09-03: Created and shaped
+- 2026-12-01: Linked follow-on feat-023 (expense-type rules and debt fixes)
+- 2026-12-02: Linked follow-on feat-024 (Activity review filters)
 - 2026-09-03: Implementation on branch `feat/epic-018-budget-debts-quarterly` from trustee agreement
