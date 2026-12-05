@@ -163,13 +163,93 @@ func (s *Store) MarkDebtPaidOff(id int64, asOf string) error {
 	if n == 0 {
 		return fmt.Errorf("debt %d not found", id)
 	}
+	var latestAsOf sql.NullString
+	err = tx.QueryRow(`SELECT as_of FROM debt_balances WHERE debt_id=? ORDER BY as_of DESC, id DESC LIMIT 1`, id).Scan(&latestAsOf)
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
+	writeAsOf := asOfN
+	if latestAsOf.Valid && latestAsOf.String > writeAsOf {
+		writeAsOf = latestAsOf.String
+	}
 	if _, err := tx.Exec(
 		`INSERT INTO debt_balances(debt_id, as_of, outstanding_cents, created_at) VALUES(?,?,0,?)`,
-		id, asOfN, time.Now().UTC().Format(time.RFC3339),
+		id, writeAsOf, time.Now().UTC().Format(time.RFC3339),
 	); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// UpdateDebt saves notes and, for an active debt, appends a balance only when the amount changed.
+func (s *Store) UpdateDebt(id int64, notes, outstandingAmount, asOf string) (*Debt, error) {
+	notes = strings.TrimSpace(notes)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var status string
+	err = tx.QueryRow(`SELECT status FROM debts WHERE id=?`, id).Scan(&status)
+	if err == sql.ErrNoRows {
+		return nil, fmt.Errorf("debt %d not found", id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var latestCents sql.NullInt64
+	err = tx.QueryRow(
+		`SELECT outstanding_cents FROM debt_balances WHERE debt_id=? ORDER BY as_of DESC, id DESC LIMIT 1`,
+		id,
+	).Scan(&latestCents)
+	if err != nil && err != sql.ErrNoRows {
+		return nil, err
+	}
+	if _, err := tx.Exec(`UPDATE debts SET notes=? WHERE id=?`, notes, id); err != nil {
+		return nil, err
+	}
+	amount := strings.TrimSpace(outstandingAmount)
+	if status == "paid_off" {
+		if amount != "" {
+			c, err := money.Parse(amount)
+			if err != nil {
+				return nil, fmt.Errorf("outstanding amount: %w", err)
+			}
+			if !latestCents.Valid || int64(c) != latestCents.Int64 {
+				return nil, fmt.Errorf("outstanding amount: paid-off debts can only update notes")
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return s.getDebt(id)
+	}
+	if amount == "" {
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return s.getDebt(id)
+	}
+	c, err := money.Parse(amount)
+	if err != nil {
+		return nil, fmt.Errorf("outstanding amount: %w", err)
+	}
+	asOfN, err := normalizeAsOf(asOf)
+	if err != nil {
+		return nil, fmt.Errorf("as-of: %w", err)
+	}
+	if !latestCents.Valid || int64(c) != latestCents.Int64 {
+		if _, err := tx.Exec(
+			`INSERT INTO debt_balances(debt_id, as_of, outstanding_cents, created_at) VALUES(?,?,?,?)`,
+			id, asOfN, int64(c), time.Now().UTC().Format(time.RFC3339),
+		); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return s.getDebt(id)
 }
 
 func (s *Store) DeleteDebt(id int64) error {
@@ -226,8 +306,17 @@ ORDER BY d.name, d.id`, asOfN)
 	return out, total, rows.Err()
 }
 
+// CurrentDebtOutstandingCents is the latest balance of every active debt, with no date window.
+// Paid-off debts and debts with no balance contribute 0. A future as-of is included.
 func (s *Store) CurrentDebtOutstandingCents() (int64, error) {
-	today := time.Now().Format("2006-01-02")
-	_, total, err := s.DebtsAsOf(today)
+	var total int64
+	err := s.db.QueryRow(`
+SELECT COALESCE(SUM(COALESCE((
+  SELECT outstanding_cents FROM debt_balances b
+  WHERE b.debt_id = d.id
+  ORDER BY b.as_of DESC, b.id DESC LIMIT 1
+), 0)), 0)
+FROM debts d
+WHERE d.status = 'active'`).Scan(&total)
 	return total, err
 }

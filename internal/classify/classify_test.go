@@ -2,6 +2,36 @@ package classify
 
 import "testing"
 
+func TestDescriptionSensitiveAndBuiltInExpenseTypes(t *testing.T) {
+	if !DescriptionSensitive(ActionFundsPaid) {
+		t.Fatal("Funds Paid is description-sensitive")
+	}
+	for _, action := range []string{"Visa Purchase", "Auto S1 Debit", "Advisor Fee", "Journal", "Cash Dividend"} {
+		if DescriptionSensitive(action) {
+			t.Fatalf("%s should not be description-sensitive", action)
+		}
+	}
+	labels := BuiltInExpenseTypes()
+	if len(labels) != 3 {
+		t.Fatalf("built-in labels=%v", labels)
+	}
+	checks := []struct {
+		action, desc string
+	}{
+		{"Auto S1 Debit", ""},
+		{"Advisor Fee", "quarterly fee"},
+		{ActionFundsPaid, "SCHWAB ONE CHECK 100"},
+	}
+	if len(checks) != len(labels) {
+		t.Fatal("label count drifted from built-in checks")
+	}
+	for _, c := range checks {
+		if got := Classify(c.action, c.desc); got != Expense {
+			t.Fatalf("%s %q: got %q want expense", c.action, c.desc, got)
+		}
+	}
+}
+
 func TestClassifyFundsReceivedVsAutoS1Credit(t *testing.T) {
 	if got := Classify("Funds Received", ""); got != Inflow {
 		t.Fatalf("Funds Received: got %q want %q", got, Inflow)

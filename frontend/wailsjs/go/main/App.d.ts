@@ -7,13 +7,21 @@ export function AddDebtBalance(arg1:number,arg2:string,arg3:string):Promise<void
 
 export function CommitImport(arg1:string,arg2:string,arg3:string,arg4:string):Promise<store.ImportBatch>;
 
+export function CountExpenseRuleMatches(arg1:string,arg2:string):Promise<number>;
+
+export function CountTransactionAsExpense(arg1:number):Promise<void>;
+
 export function CreateCategory(arg1:string):Promise<store.ExpenseCategory>;
 
 export function CreateDebt(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string):Promise<store.Debt>;
 
+export function CreateExpenseRule(arg1:string,arg2:string):Promise<void>;
+
 export function DeleteCategory(arg1:number):Promise<void>;
 
 export function DeleteDebt(arg1:number):Promise<void>;
+
+export function DeleteExpenseRule(arg1:number):Promise<void>;
 
 export function GetPeriodTotals(arg1:string,arg2:string):Promise<store.PeriodTotals>;
 
@@ -26,6 +34,8 @@ export function GetStatus():Promise<Record<string, any>>;
 export function ListCategories():Promise<Array<store.ExpenseCategory>>;
 
 export function ListDebts():Promise<Array<store.Debt>>;
+
+export function ListExpenseRules():Promise<Array<store.ExpenseRule>>;
 
 export function ListImports():Promise<Array<store.ImportBatch>>;
 
@@ -50,5 +60,7 @@ export function SetBalance(arg1:string,arg2:string,arg3:string):Promise<void>;
 export function SetTrustName(arg1:string):Promise<void>;
 
 export function UndoLastImport():Promise<store.ImportBatch>;
+
+export function UpdateDebt(arg1:number,arg2:string,arg3:string,arg4:string):Promise<store.Debt>;
 
 export function UpdateTransaction(arg1:number,arg2:number,arg3:string):Promise<void>;

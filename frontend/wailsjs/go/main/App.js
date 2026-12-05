@@ -10,6 +10,14 @@ export function CommitImport(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['CommitImport'](arg1, arg2, arg3, arg4);
 }
 
+export function CountExpenseRuleMatches(arg1, arg2) {
+  return window['go']['main']['App']['CountExpenseRuleMatches'](arg1, arg2);
+}
+
+export function CountTransactionAsExpense(arg1) {
+  return window['go']['main']['App']['CountTransactionAsExpense'](arg1);
+}
+
 export function CreateCategory(arg1) {
   return window['go']['main']['App']['CreateCategory'](arg1);
 }
@@ -18,12 +26,20 @@ export function CreateDebt(arg1, arg2, arg3, arg4, arg5, arg6) {
   return window['go']['main']['App']['CreateDebt'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
+export function CreateExpenseRule(arg1, arg2) {
+  return window['go']['main']['App']['CreateExpenseRule'](arg1, arg2);
+}
+
 export function DeleteCategory(arg1) {
   return window['go']['main']['App']['DeleteCategory'](arg1);
 }
 
 export function DeleteDebt(arg1) {
   return window['go']['main']['App']['DeleteDebt'](arg1);
+}
+
+export function DeleteExpenseRule(arg1) {
+  return window['go']['main']['App']['DeleteExpenseRule'](arg1);
 }
 
 export function GetPeriodTotals(arg1, arg2) {
@@ -48,6 +64,10 @@ export function ListCategories() {
 
 export function ListDebts() {
   return window['go']['main']['App']['ListDebts']();
+}
+
+export function ListExpenseRules() {
+  return window['go']['main']['App']['ListExpenseRules']();
 }
 
 export function ListImports() {
@@ -96,6 +116,10 @@ export function SetTrustName(arg1) {
 
 export function UndoLastImport() {
   return window['go']['main']['App']['UndoLastImport']();
+}
+
+export function UpdateDebt(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['UpdateDebt'](arg1, arg2, arg3, arg4);
 }
 
 export function UpdateTransaction(arg1, arg2, arg3) {

@@ -151,6 +151,26 @@ export namespace store {
 	        this.uncategorized = source["uncategorized"];
 	    }
 	}
+	export class ExpenseRule {
+	    id: number;
+	    action: string;
+	    descriptionContains: string;
+	    label: string;
+	    builtIn: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ExpenseRule(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.action = source["action"];
+	        this.descriptionContains = source["descriptionContains"];
+	        this.label = source["label"];
+	        this.builtIn = source["builtIn"];
+	    }
+	}
 	export class ImportBatch {
 	    id: number;
 	    filename: string;
@@ -297,6 +317,8 @@ export namespace store {
 	    note: string;
 	    outlierKind: string;
 	    uncategorized: boolean;
+	    canCountAsExpense: boolean;
+	    descriptionSensitive: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Transaction(source);
@@ -317,6 +339,8 @@ export namespace store {
 	        this.note = source["note"];
 	        this.outlierKind = source["outlierKind"];
 	        this.uncategorized = source["uncategorized"];
+	        this.canCountAsExpense = source["canCountAsExpense"];
+	        this.descriptionSensitive = source["descriptionSensitive"];
 	    }
 	}
 

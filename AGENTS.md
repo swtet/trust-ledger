@@ -19,9 +19,9 @@ Helix scratchpad (optional): `research/personal/ledger-app/` (points here).
 |-------|---------|
 | Trust display name | Configurable in-app; default **Living Trust** |
 | `Journal` actions | **Transfer** — shown as a separate expense rollup line; included in **total** expenses |
-| `Funds Paid` | **Expense** only when description matches a Schwab One check (`SCHWAB ONE CHECK` + digits, flexible spacing). Other Funds Paid stay **other** and are highlighted as outliers |
+| `Funds Paid` | **Expense** only when description matches a Schwab One check (`SCHWAB ONE CHECK` + digits, flexible spacing). Other Funds Paid stay **other** until the trustee counts that type as an expense from Activity. A rule marks rows as expenses and does not assign a budget category |
 | Expense **categories** | Budget labels (Insurance, Taxes, Gas, …), separate from accounting bucket; managed on Activity |
-| Debts | Dated outstanding register (left nav); quarterly packet uses latest outstanding on/before quarter end |
+| Debts | Dated outstanding register (left nav); quarterly packet uses latest outstanding on/before quarter end. Dashboard outstanding debt is the latest balance of every active debt, including a balance dated after today |
 | Quarterly reports | Calendar quarters; snapshot in SQLite; print via OS dialog (Save as PDF). Packet: income, expenses by category, debts, **net available = balance − debts**, balance as of |
 | `Funds Received` | **Contribution** (lifetime external inflow) — reported separately from income; `Auto S1 Credit` excluded |
 | Summary order | Contributions → Income → Expenses → Balance → Debts → Net available (dashboard and reports) |
@@ -73,3 +73,5 @@ When the developer says **prepare to commit**, follow Helix root `AGENTS.md` and
 ## Autonomous delivery
 
 When the developer says **continue delivery** / **autonomous mode**, use Helix `enabling.autonomous-delivery` against module **`trustledger`**, queue from `02-plan-ready/.order` (after grooming).
+
+Follow-on stories that depend on an unmerged feature branch start on a new `feat/feat-NNN-…` branch from that commit. Do not add those story commits onto the previous epic branch.

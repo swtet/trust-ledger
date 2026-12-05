@@ -1,5 +1,5 @@
 ---
-status: plan-ready
+status: done
 title: "Expense type rules and debt fixes"
 type: feature
 priority: high
@@ -15,7 +15,7 @@ blocked: false
 plan_ready_basis: shaped
 plan_ready_verified_at: 2026-12-02
 plan_ready_verified_by: agent
-last_updated: 2026-12-02
+last_updated: 2026-12-05
 ---
 
 ## Open Questions / Risks
@@ -351,3 +351,5 @@ Standalone Go + Wails app under `source/trust-ledger`. No Lyo HTTP or SDK. Build
 - 2026-12-02: Pre-build review. Limited Count as expense to `other`-bucket outflows; built-ins win in the resolver; `classify.DescriptionSensitive` replaces description probes; added match-count API, snippet rules, and rule reset. Replaced every browser dialog with inline confirms (all are no-ops on macOS under Wails v2.13). Debt Edit pre-fills today and appends only on an amount change; Mark paid off can no longer be hidden behind a future-dated balance; dashboard sums active debts, with net available computed in Go. Added the idempotent v3 migration, single-connection, and Wails-binding notes. Expanded tests and added a macOS manual check.
 - 2026-12-02: A trustee `Visa Purchase` sample confirmed that visa rows are eligible `other` outflows. Recorded the sample, closed plan step 0, and added a visa-shaped test fixture.
 - 2026-12-02: Added Undo last import (Import page, `window.confirm`) to the inline-confirm list; it was missed in the first review. Follow-on filters are in feat-024.
+- 2026-12-05: Implementation started on `feat/feat-023-expense-rules-activity-filters` (branched from epic-018; that branch is not on main).
+- 2026-12-05: Implemented and closed. `go test ./...` and `wails build` passed on Windows. Security self-check found no major issues (parameterized SQL, integer cents, built-in buckets win). macOS manual pass of Edit, Mark paid off, Delete, Remove rule, and Count as expense remains for the CI artifact. Live window screenshots were not captured this session.

@@ -30,6 +30,22 @@ func IsUnrecognizedFundsPaid(action, description string) bool {
 	return action == ActionFundsPaid && !IsSchwabOneCheck(description)
 }
 
+// DescriptionSensitive reports whether the built-in bucket for action depends on the description.
+// Today that is Funds Paid only (Schwab One check vs everything else).
+func DescriptionSensitive(action string) bool {
+	return action == ActionFundsPaid
+}
+
+// BuiltInExpenseTypes are the labels shown for classifier-owned expense types.
+// Trustee rules do not replace these.
+func BuiltInExpenseTypes() []string {
+	return []string{
+		"Auto S1 Debit",
+		"Advisor Fee",
+		"Funds Paid · Schwab One check",
+	}
+}
+
 // Classify maps brokerage Action strings (and description, for Funds Paid) to buckets.
 func Classify(action, description string) Bucket {
 	switch action {

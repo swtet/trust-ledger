@@ -275,7 +275,7 @@ Standalone Go + Wails app under `source/trust-ledger`. No Lyo HTTP or SDK. Build
 ## Links / Refs
 
 - Parent [epic-018](../03-in-progress/epic-018-budget-categories-debts-and-quarterly-pa.md)
-- Depends on [feat-023](../02-plan-ready/feat-023-expense-type-rules-and-debt-fixes.md): rules, Count as expense, inline confirm, `localISODate()`
+- Depends on [feat-023](../04-done/feat-023-expense-type-rules-and-debt-fixes.md): rules, Count as expense, inline confirm, `localISODate()`
 - `frontend/src/main.js` (`renderActivity`, `renderDashboard`, `wirePreviewActions`), `internal/store/store.go` (`ListTransactions`, `CommitImport`), `internal/store/categories.go` (`CountOutliers`, `outlierKind`), `frontend/src/style.css`
 - Developer request (2026-12-02): easier to find what needs categorizing. Last-import filter, hide obvious inflows, all eight suggestions, clean interface with no clutter of buttons
 

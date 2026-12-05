@@ -70,7 +70,7 @@ Reports
 ## Out of scope (this epic)
 
 - Budget targets / envelopes / alerts
-- Auto-categorize rules (remember pattern → category). [feat-023](../02-plan-ready/feat-023-expense-type-rules-and-debt-fixes.md) adds trustee rules that mark a transaction type as an expense; the trustee still picks the category.
+- Auto-categorize rules (remember pattern → category). [feat-023](../04-done/feat-023-expense-type-rules-and-debt-fixes.md) adds trustee rules that mark a transaction type as an expense; the trustee still picks the category.
 - Linking imported payments to reduce a debt
 - In-app PDF file generation (`feat-012` stays icebox)
 - Positions / live broker sync
@@ -98,7 +98,7 @@ Solution reference: `docs/reference/epic-018.md` (epic-level) plus per-story `do
 - Developer agreement (2026-09-03 chat): checks-only Funds Paid, outlier C, seeded categories, Activity edits, debts option B, calendar quarters, print dialog, income+expense packet, net available
 - [docs/research/schema-notes.md](../../../docs/research/schema-notes.md)
 - Icebox [feat-012](../05-icebox/feat-012-optional-pdf-export.md) — file export remains optional; print is feat-022
-- Follow-on [feat-023](../02-plan-ready/feat-023-expense-type-rules-and-debt-fixes.md) — in-app expense types, debt notes and outstanding edit, all-time dashboard debt total
+- Follow-on [feat-023](../04-done/feat-023-expense-type-rules-and-debt-fixes.md) — in-app expense types, debt notes and outstanding edit, all-time dashboard debt total
 - Follow-on [feat-024](../02-plan-ready/feat-024-activity-review-filters.md) — Activity review filters (after feat-023)
 
 ## Change Log
@@ -106,4 +106,5 @@ Solution reference: `docs/reference/epic-018.md` (epic-level) plus per-story `do
 - 2026-09-03: Created and shaped
 - 2026-12-01: Linked follow-on feat-023 (expense-type rules and debt fixes)
 - 2026-12-02: Linked follow-on feat-024 (Activity review filters)
+- 2026-12-05: feat-023 implemented and closed on `feat/feat-023-expense-rules-activity-filters`
 - 2026-09-03: Implementation on branch `feat/epic-018-budget-debts-quarterly` from trustee agreement

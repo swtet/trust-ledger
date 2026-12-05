@@ -62,11 +62,26 @@ func (a *App) GetStatus() (map[string]any, error) {
 	if err := a.requireStore(); err != nil {
 		return nil, err
 	}
-	name, _ := a.store.TrustName()
-	n, _ := a.store.CountTransactions()
-	bal, _ := a.store.LatestBalance()
-	outliers, _ := a.store.CountOutliers()
-	debtCents, _ := a.store.CurrentDebtOutstandingCents()
+	name, err := a.store.TrustName()
+	if err != nil {
+		return nil, err
+	}
+	n, err := a.store.CountTransactions()
+	if err != nil {
+		return nil, err
+	}
+	bal, err := a.store.LatestBalance()
+	if err != nil {
+		return nil, err
+	}
+	outliers, err := a.store.CountOutliers()
+	if err != nil {
+		return nil, err
+	}
+	debtCents, err := a.store.CurrentDebtOutstandingCents()
+	if err != nil {
+		return nil, err
+	}
 	y := time.Now().Year()
 	from := fmt.Sprintf("%d-01-01", y)
 	to := time.Now().Format("2006-01-02")
@@ -82,9 +97,13 @@ func (a *App) GetStatus() (map[string]any, error) {
 		"outlierCount":         outliers,
 		"debtOutstanding":      money.Format(money.Cents(debtCents)),
 		"debtOutstandingCents": debtCents,
+		"netAvailable":         "—",
 	}
 	if bal != nil {
 		out["balance"] = bal
+		net := bal.AmountCents - debtCents
+		out["netAvailableCents"] = net
+		out["netAvailable"] = money.Format(money.Cents(net))
 	}
 	return out, nil
 }
@@ -347,6 +366,48 @@ func (a *App) DeleteDebt(id int64) error {
 		return err
 	}
 	return a.store.DeleteDebt(id)
+}
+
+func (a *App) UpdateDebt(id int64, notes, outstandingAmount, asOf string) (*store.Debt, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	return a.store.UpdateDebt(id, notes, outstandingAmount, asOf)
+}
+
+func (a *App) ListExpenseRules() ([]store.ExpenseRule, error) {
+	if err := a.requireStore(); err != nil {
+		return nil, err
+	}
+	return a.store.ListExpenseRules()
+}
+
+func (a *App) CountExpenseRuleMatches(action, snippet string) (int, error) {
+	if err := a.requireStore(); err != nil {
+		return 0, err
+	}
+	return a.store.CountExpenseRuleMatches(action, snippet)
+}
+
+func (a *App) CreateExpenseRule(action, snippet string) error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	return a.store.CreateExpenseRule(action, snippet)
+}
+
+func (a *App) DeleteExpenseRule(id int64) error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	return a.store.DeleteExpenseRule(id)
+}
+
+func (a *App) CountTransactionAsExpense(id int64) error {
+	if err := a.requireStore(); err != nil {
+		return err
+	}
+	return a.store.CountTransactionAsExpense(id)
 }
 
 type QuarterBounds struct {

@@ -42,19 +42,21 @@ type BalanceSnapshot struct {
 }
 
 type Transaction struct {
-	ID            int64  `json:"id"`
-	TradeDate     string `json:"tradeDate"`
-	Action        string `json:"action"`
-	Symbol        string `json:"symbol"`
-	Description   string `json:"description"`
-	AmountCents   int64  `json:"amountCents"`
-	Amount        string `json:"amount"`
-	Bucket        string `json:"bucket"`
-	CategoryID    int64  `json:"categoryId"`
-	CategoryName  string `json:"categoryName"`
-	Note          string `json:"note"`
-	OutlierKind   string `json:"outlierKind"`
-	Uncategorized bool   `json:"uncategorized"`
+	ID                   int64  `json:"id"`
+	TradeDate            string `json:"tradeDate"`
+	Action               string `json:"action"`
+	Symbol               string `json:"symbol"`
+	Description          string `json:"description"`
+	AmountCents          int64  `json:"amountCents"`
+	Amount               string `json:"amount"`
+	Bucket               string `json:"bucket"`
+	CategoryID           int64  `json:"categoryId"`
+	CategoryName         string `json:"categoryName"`
+	Note                 string `json:"note"`
+	OutlierKind          string `json:"outlierKind"`
+	Uncategorized        bool   `json:"uncategorized"`
+	CanCountAsExpense    bool   `json:"canCountAsExpense"`
+	DescriptionSensitive bool   `json:"descriptionSensitive"`
 }
 
 type CategoryTotal struct {
@@ -191,6 +193,9 @@ INSERT OR IGNORE INTO meta(key, value) VALUES('schema_version', '1');
 	if err := s.migrateV2(); err != nil {
 		return err
 	}
+	if err := s.migrateV3(); err != nil {
+		return err
+	}
 	if err := s.reclassifyBuckets(); err != nil {
 		return err
 	}
@@ -242,35 +247,40 @@ CREATE TABLE IF NOT EXISTS debt_balances (
 	return err
 }
 
-// reclassifyBuckets refreshes bucket from Action so classify rule changes apply to existing rows.
+// reclassifyBuckets refreshes bucket from the built-in classifier, sticky flags, and trustee rules.
 func (s *Store) reclassifyBuckets() error {
-	rows, err := s.db.Query(`SELECT id, action, COALESCE(description,''), bucket FROM transactions`)
+	rules, err := s.loadExpenseRules()
+	if err != nil {
+		return err
+	}
+	rows, err := s.db.Query(`SELECT id, action, COALESCE(description,''), amount_cents, COALESCE(user_expense,0), bucket FROM transactions`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	type row struct {
 		id     int64
-		action string
-		desc   string
 		bucket string
+		sticky int
 	}
 	var updates []row
 	for rows.Next() {
-		var r row
-		if err := rows.Scan(&r.id, &r.action, &r.desc, &r.bucket); err != nil {
+		var id, amt int64
+		var action, desc, bucket string
+		var sticky int
+		if err := rows.Scan(&id, &action, &desc, &amt, &sticky, &bucket); err != nil {
 			return err
 		}
-		want := string(classify.Classify(r.action, r.desc))
-		if r.bucket != want {
-			updates = append(updates, row{id: r.id, action: r.action, desc: r.desc, bucket: want})
+		wantBucket, wantSticky := resolveBucket(action, desc, amt, sticky, rules)
+		if bucket != wantBucket || sticky != wantSticky {
+			updates = append(updates, row{id: id, bucket: wantBucket, sticky: wantSticky})
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
 	for _, u := range updates {
-		if _, err := s.db.Exec(`UPDATE transactions SET bucket = ? WHERE id = ?`, u.bucket, u.id); err != nil {
+		if _, err := s.db.Exec(`UPDATE transactions SET bucket = ?, user_expense = ? WHERE id = ?`, u.bucket, u.sticky, u.id); err != nil {
 			return err
 		}
 	}
@@ -296,6 +306,10 @@ func (s *Store) PreviewImport(txns []importdata.Txn) (newCount, dupCount int, er
 
 // CommitImport inserts new rows and optional balance. Returns batch summary.
 func (s *Store) CommitImport(filename string, header *importdata.File, txns []importdata.Txn, balanceAsOf string, balanceCents *int64, note string) (*ImportBatch, error) {
+	rules, err := s.loadExpenseRules()
+	if err != nil {
+		return nil, err
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
@@ -329,15 +343,16 @@ func (s *Store) CommitImport(filename string, header *importdata.File, txns []im
 		if t.AsOfDate != nil {
 			asOf = t.AsOfDate.Format("2006-01-02")
 		}
+		bucket, sticky := resolveBucket(t.Action, t.Description, int64(t.AmountCents), 0, rules)
 		var catID any
-		if t.Bucket == classify.Expense {
+		if bucket == string(classify.Expense) {
 			catID = uncatID
 		}
 		_, err := tx.Exec(`
 INSERT INTO transactions(
   fingerprint, trade_date, as_of_date, action, symbol, description, quantity,
-  price_cents, fees_cents, amount_cents, acctg_rule, bucket, import_batch_id, category_id, note
-) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  price_cents, fees_cents, amount_cents, acctg_rule, bucket, import_batch_id, category_id, note, user_expense
+) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			t.Fingerprint,
 			t.TradeDate.Format("2006-01-02"),
 			nullStr(asOf),
@@ -349,10 +364,11 @@ INSERT INTO transactions(
 			int64(t.FeesCents),
 			int64(t.AmountCents),
 			t.AcctgRuleCd,
-			string(t.Bucket),
+			bucket,
 			batchID,
 			catID,
 			"",
+			sticky,
 		)
 		if err != nil {
 			return nil, err
@@ -472,6 +488,7 @@ func (s *Store) ResetAll() error {
 		`DELETE FROM import_batches`,
 		`DELETE FROM balance_snapshots`,
 		`DELETE FROM saved_reports`,
+		`DELETE FROM classification_rules`,
 		`DELETE FROM expense_categories`,
 		`DELETE FROM settings`,
 		`INSERT INTO settings(key, value) VALUES('trust_name', 'Living Trust')`,
@@ -584,6 +601,8 @@ func (s *Store) ListTransactions(from, to, bucket string) ([]Transaction, error)
 		t.Amount = money.Format(money.Cents(t.AmountCents))
 		t.Uncategorized = uncat == 1 || (t.Bucket == string(classify.Expense) && t.CategoryID == 0)
 		t.OutlierKind = outlierKind(t.Action, t.Bucket, t.Uncategorized)
+		t.CanCountAsExpense = t.Bucket == string(classify.Other) && t.AmountCents < 0
+		t.DescriptionSensitive = classify.DescriptionSensitive(t.Action)
 		out = append(out, t)
 	}
 	return out, rows.Err()

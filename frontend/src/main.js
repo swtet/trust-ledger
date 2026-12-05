@@ -21,9 +21,14 @@ import {
   UpdateTransaction,
   ListDebts,
   CreateDebt,
-  AddDebtBalance,
+  UpdateDebt,
   MarkDebtPaidOff,
   DeleteDebt,
+  ListExpenseRules,
+  CountExpenseRuleMatches,
+  CreateExpenseRule,
+  DeleteExpenseRule,
+  CountTransactionAsExpense,
   GetQuarterBounds,
 } from '../wailsjs/go/main/App.js'
 
@@ -33,6 +38,11 @@ let importPreview = null
 let importPath = ''
 let error = ''
 let activityBucket = 'all'
+let manageCatsOpen = false
+let countExpenseFor = null
+let pendingConfirm = null
+let editingDebtId = null
+let debtEditError = null
 
 function moneyClass(s) {
   if (!s || s === '—') return ''
@@ -45,6 +55,50 @@ function esc(s) {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
+}
+
+function localISODate() {
+  const d = new Date()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${m}-${day}`
+}
+
+function confirmHTML(message, yesLabel) {
+  return `<span class="confirm-line"><span>${esc(message)}</span><button type="button" class="danger" data-confirm-yes>${esc(yesLabel)}</button><button type="button" class="secondary" data-confirm-no>Cancel</button></span>`
+}
+
+function bindConfirm(root, onYes) {
+  const yes = root.querySelector('[data-confirm-yes]')
+  const no = root.querySelector('[data-confirm-no]')
+  if (!yes || !no) return
+  no.onclick = () => {
+    pendingConfirm = null
+    render()
+  }
+  yes.onclick = async () => {
+    const job = onYes
+    pendingConfirm = null
+    error = ''
+    try {
+      await job()
+    } catch (e) {
+      error = e?.message || String(e)
+    }
+    await render()
+  }
+}
+
+function splitDebtError(msg) {
+  const text = String(msg || '')
+  const lower = text.toLowerCase()
+  if (lower.startsWith('outstanding amount:')) {
+    return { outstanding: text.slice(text.indexOf(':') + 1).trim(), asOf: '' }
+  }
+  if (lower.startsWith('as-of:')) {
+    return { outstanding: '', asOf: text.slice(text.indexOf(':') + 1).trim() }
+  }
+  return null
 }
 
 function expenseRollupHTML(totals, label) {
@@ -187,6 +241,10 @@ async function render() {
     b.addEventListener('click', () => {
       page = b.dataset.page
       error = ''
+      pendingConfirm = null
+      countExpenseFor = null
+      editingDebtId = null
+      debtEditError = null
       render()
     })
   })
@@ -219,7 +277,11 @@ async function renderDashboard(main) {
       <span>${esc(outliers)} transaction${outliers === 1 ? '' : 's'} need attention (uncategorized expenses or unrecognized Funds Paid).</span>
       <button type="button" class="secondary" id="gotoOutliers">Review on Activity</button>
     </div>` : ''}
-    ${summaryStatsHTML(ytd, bal ? bal.amount : (ytd.balance || '—'), bal ? bal.asOf : ytd.balanceAsOf)}
+    ${summaryStatsHTML(
+      { ...ytd, debtOutstanding: st.debtOutstanding, netAvailable: st.netAvailable },
+      bal ? bal.amount : (ytd.balance || '—'),
+      bal ? bal.asOf : ytd.balanceAsOf,
+    )}
     ${ytd.expenseByCategory?.length ? `<h2>YTD expenses by category</h2>${categoryTableHTML(ytd)}` : ''}
     <h2>Trust name</h2>
     <div class="row">
@@ -233,9 +295,11 @@ async function renderDashboard(main) {
       <button type="button" class="primary" id="saveBal">Save balance</button>
     </div>
     <h2>Danger zone</h2>
-    <p class="muted">Wipes transactions, imports, balances, debts, categories (reseeded), and saved reports. Trust name resets to Living Trust.</p>
-    <div class="row">
-      <button type="button" class="danger" id="resetDb">Reset all data…</button>
+    <p class="muted">Wipes transactions, imports, balances, debts, expense rules, categories (reseeded), and saved reports. Trust name resets to Living Trust.</p>
+    <div class="row" id="resetRow">
+      ${pendingConfirm?.kind === 'reset'
+        ? confirmHTML('Reset ALL local data? This deletes transactions, import history, balances, debts, expense rules, and saved reports. This cannot be undone.', 'Reset all data')
+        : '<button type="button" class="danger" id="resetDb">Reset all data…</button>'}
     </div>
     ${st.transactionCount === 0 ? `<div class="empty">No transactions yet. Go to <strong>Import</strong> and load <code>examples/sample-brokerage-transactions.json</code>.</div>` : ''}
   `
@@ -272,20 +336,14 @@ async function renderDashboard(main) {
       await render()
     }
   }
-  document.getElementById('resetDb').onclick = async () => {
-    const ok = window.confirm(
-      'Reset ALL local data?\n\nThis deletes transactions, import history, balances, debts, and saved reports. This cannot be undone.',
-    )
-    if (!ok) return
-    error = ''
-    try {
-      await ResetDatabase()
-      await render()
-    } catch (e) {
-      error = e?.message || String(e)
-      await render()
+  const resetBtn = document.getElementById('resetDb')
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      pendingConfirm = { kind: 'reset' }
+      render()
     }
   }
+  bindConfirm(document.getElementById('resetRow'), () => ResetDatabase())
 }
 
 async function renderImport(main) {
@@ -296,7 +354,9 @@ async function renderImport(main) {
     ${error ? `<div class="error">${esc(error)}</div>` : ''}
     <div class="row">
       <button type="button" class="primary" id="pick">Choose JSON file…</button>
-      <button type="button" class="secondary" id="undoLast" ${history?.length ? '' : 'disabled'}>Undo last import</button>
+      <span id="undoSlot">${pendingConfirm?.kind === 'undo'
+        ? confirmHTML(pendingConfirm.message, 'Undo import')
+        : `<button type="button" class="secondary" id="undoLast" ${history?.length ? '' : 'disabled'}>Undo last import</button>`}</span>
     </div>
     <p class="muted">Undo removes only the newest import’s transactions. Account balance snapshots are kept.</p>
     <div id="preview"></div>
@@ -324,23 +384,19 @@ async function renderImport(main) {
   }
   const undoBtn = document.getElementById('undoLast')
   if (undoBtn && !undoBtn.disabled) {
-    undoBtn.onclick = async () => {
+    undoBtn.onclick = () => {
       const latest = history[0]
-      const ok = window.confirm(
-        `Undo last import?\n\nFile: ${latest.filename}\nInserted: ${latest.inserted}\n\nBalance snapshots are not removed.`,
-      )
-      if (!ok) return
-      error = ''
-      try {
-        await UndoLastImport()
-        importPreview = null
-        await render()
-      } catch (e) {
-        error = e?.message || String(e)
-        await render()
+      pendingConfirm = {
+        kind: 'undo',
+        message: `Undo last import? File: ${latest.filename}. Inserted: ${latest.inserted}. Balance snapshots are not removed.`,
       }
+      render()
     }
   }
+  bindConfirm(document.getElementById('undoSlot'), async () => {
+    await UndoLastImport()
+    importPreview = null
+  })
 }
 
 function previewHTML(p) {
@@ -404,7 +460,7 @@ async function renderActivity(main) {
     ${error ? `<div class="error">${esc(error)}</div>` : ''}
     <div class="row">
       <label>From<input id="from" value="${year}-01-01" /></label>
-      <label>To<input id="to" value="${new Date().toISOString().slice(0, 10)}" /></label>
+      <label>To<input id="to" value="${localISODate()}" /></label>
       <label>Bucket
         <select id="bucket">
           <option value="all">All</option>
@@ -424,8 +480,14 @@ async function renderActivity(main) {
     <div id="tbl"></div>
   `
   document.getElementById('bucket').value = activityBucket
-  const paintCats = (list) => {
+  const paintCats = async (list) => {
+    const rules = await ListExpenseRules()
     const el = document.getElementById('catPanel')
+    if (!el) return
+    const userRules = (rules || []).filter((r) => !r.builtIn)
+    const builtIns = (rules || []).filter((r) => r.builtIn)
+    const confirmingCat = pendingConfirm?.kind === 'category' ? Number(pendingConfirm.id) : 0
+    const confirmingRule = pendingConfirm?.kind === 'rule' ? Number(pendingConfirm.id) : 0
     el.innerHTML = `
       <strong>Expense categories</strong>
       <p class="muted">Budget labels only — they do not change income vs expense. Uncategorized is the default and cannot be deleted.</p>
@@ -433,15 +495,29 @@ async function renderActivity(main) {
         ${(list || []).map((c) => `<tr>
           <td><input data-rename-id="${c.id}" value="${esc(c.name)}" ${c.uncategorized ? 'aria-label="Uncategorized"' : ''} /></td>
           <td>
-            <button type="button" class="secondary" data-save-cat="${c.id}">Rename</button>
-            ${c.uncategorized ? '' : `<button type="button" class="danger" data-del-cat="${c.id}">Delete</button>`}
+            ${Number(c.id) === confirmingCat
+              ? confirmHTML('Delete this category? Rows using it will move to Uncategorized.', 'Delete')
+              : `<button type="button" class="secondary" data-save-cat="${c.id}">Rename</button>
+                 ${c.uncategorized ? '' : `<button type="button" class="danger" data-del-cat="${c.id}">Delete</button>`}`}
           </td>
         </tr>`).join('')}
       </tbody></table>
-      <div class="row" style="margin-top:12px;margin-bottom:0">
+      <div class="row tight">
         <label>New category<input id="newCat" placeholder="e.g. Medical" /></label>
         <button type="button" class="primary" id="addCat">Add category</button>
       </div>
+      <h2>Counted as expenses</h2>
+      ${userRules.length ? '' : '<p class="muted">No trustee rules yet.</p>'}
+      <table><thead><tr><th>Type</th><th></th></tr></thead><tbody>
+        ${builtIns.map((r) => `<tr><td>${esc(r.label)}</td><td class="muted">built-in</td></tr>`).join('')}
+        ${userRules.map((r) => `<tr>
+          <td>${esc(r.label)}</td>
+          <td>${Number(r.id) === confirmingRule
+            ? confirmHTML('Remove this rule? Rows already counted stay expenses.', 'Remove')
+            : `<button type="button" class="danger" data-del-rule="${r.id}">Remove</button>`}
+          </td>
+        </tr>`).join('')}
+      </tbody></table>
     `
     el.querySelectorAll('[data-save-cat]').forEach((b) => {
       b.onclick = async () => {
@@ -450,6 +526,7 @@ async function renderActivity(main) {
         error = ''
         try {
           await RenameCategory(id, input.value)
+          manageCatsOpen = true
           await render()
         } catch (e) {
           error = e?.message || String(e)
@@ -458,34 +535,45 @@ async function renderActivity(main) {
       }
     })
     el.querySelectorAll('[data-del-cat]').forEach((b) => {
-      b.onclick = async () => {
-        const ok = window.confirm('Delete this category? Rows using it will move to Uncategorized.')
-        if (!ok) return
-        error = ''
-        try {
-          await DeleteCategory(Number(b.dataset.delCat))
-          await render()
-        } catch (e) {
-          error = e?.message || String(e)
-          await render()
-        }
+      b.onclick = () => {
+        pendingConfirm = { kind: 'category', id: Number(b.dataset.delCat) }
+        manageCatsOpen = true
+        paintCats(list)
+      }
+    })
+    el.querySelectorAll('[data-del-rule]').forEach((b) => {
+      b.onclick = () => {
+        pendingConfirm = { kind: 'rule', id: Number(b.dataset.delRule) }
+        manageCatsOpen = true
+        paintCats(list)
       }
     })
     document.getElementById('addCat').onclick = async () => {
       error = ''
       try {
         await CreateCategory(document.getElementById('newCat').value)
+        manageCatsOpen = true
         await render()
       } catch (e) {
         error = e?.message || String(e)
         await render()
       }
     }
+    bindConfirm(el, async () => {
+      if (confirmingCat) await DeleteCategory(confirmingCat)
+      if (confirmingRule) await DeleteExpenseRule(confirmingRule)
+      manageCatsOpen = true
+    })
   }
   document.getElementById('toggleCats').onclick = () => {
     const el = document.getElementById('catPanel')
     el.hidden = !el.hidden
-    if (!el.hidden) paintCats(cats)
+    manageCatsOpen = !el.hidden
+    if (manageCatsOpen) paintCats(cats)
+  }
+  if (manageCatsOpen) {
+    document.getElementById('catPanel').hidden = false
+    paintCats(cats)
   }
   const load = async () => {
     activityBucket = document.getElementById('bucket').value
@@ -502,9 +590,35 @@ async function renderActivity(main) {
       el.innerHTML = `<div class="empty">${emptyOut}</div>`
       return
     }
+    const openRow = rows.find((r) => Number(r.id) === Number(countExpenseFor))
+    if (countExpenseFor && !openRow) countExpenseFor = null
+    let openMatch = 0
+    if (openRow && !openRow.descriptionSensitive) {
+      openMatch = await CountExpenseRuleMatches(openRow.action, '')
+    }
+    const categoryCell = (r) => {
+      if (r.canCountAsExpense && Number(countExpenseFor) === Number(r.id)) {
+        const second = r.descriptionSensitive
+          ? `<label class="choice"><input type="radio" name="countMode" value="snippet" /> Description contains <input data-snippet type="text" placeholder="at least 3 characters" /></label><span class="muted" data-match></span><div class="field-error" data-snippet-err hidden></div>`
+          : `<label class="choice"><input type="radio" name="countMode" value="all" /> All “${esc(r.action)}” (${esc(openMatch)})</label>`
+        return `<div class="count-expense" data-count-panel="${r.id}">
+          <div class="muted">Count as expense</div>
+          <label class="choice"><input type="radio" name="countMode" value="one" checked /> Only this transaction</label>
+          ${second}
+          <div class="row tight">
+            <button type="button" class="primary" data-count-save>Save</button>
+            <button type="button" class="secondary" data-count-cancel>Cancel</button>
+          </div>
+        </div>`
+      }
+      if (r.canCountAsExpense) {
+        return `<button type="button" class="secondary" data-open-count="${r.id}">Count as expense</button>`
+      }
+      const isExp = r.bucket === 'expense'
+      return `<select data-cat="${r.id}" ${isExp ? '' : 'disabled'}>${categoryOptions(cats, r.categoryId, !isExp)}</select>`
+    }
     el.innerHTML = `<table><thead><tr><th>Date</th><th>Action</th><th>Description</th><th>Bucket</th><th>Category</th><th>Note</th><th class="num">Amount</th></tr></thead><tbody>
       ${rows.map((r) => {
-        const isExp = r.bucket === 'expense'
         const badge = r.outlierKind === 'unrecognized_funds_paid'
           ? '<span class="badge">Unrecognized Funds Paid</span>'
           : (r.outlierKind === 'uncategorized' ? '<span class="badge">Uncategorized</span>' : '')
@@ -513,12 +627,78 @@ async function renderActivity(main) {
         <td>${esc(r.action)} ${badge}</td>
         <td>${esc(r.description)}</td>
         <td>${esc(r.bucket)}</td>
-        <td><select data-cat="${r.id}" ${isExp ? '' : 'disabled'}>${categoryOptions(cats, r.categoryId, !isExp)}</select></td>
+        <td>${categoryCell(r)}</td>
         <td><input data-note="${r.id}" value="${esc(r.note)}" /></td>
         <td class="num ${moneyClass(r.amount)}">${esc(r.amount)}</td>
       </tr>`
       }).join('')}
     </tbody></table>`
+    el.querySelectorAll('[data-open-count]').forEach((b) => {
+      b.onclick = () => {
+        countExpenseFor = Number(b.dataset.openCount)
+        load().catch((e) => { error = e.message; render() })
+      }
+    })
+    const panel = el.querySelector('[data-count-panel]')
+    if (panel && openRow) {
+      const snippet = panel.querySelector('[data-snippet]')
+      if (snippet) {
+        snippet.oninput = async () => {
+          const radio = panel.querySelector('input[value="snippet"]')
+          if (radio) radio.checked = true
+          const match = panel.querySelector('[data-match]')
+          const value = snippet.value.trim()
+          if ([...value].length < 3) {
+            match.textContent = ''
+            return
+          }
+          try {
+            const n = await CountExpenseRuleMatches(openRow.action, value)
+            match.textContent = `${n} match${n === 1 ? '' : 'es'}`
+          } catch {
+            match.textContent = ''
+          }
+        }
+      }
+      panel.querySelector('[data-count-cancel]').onclick = () => {
+        countExpenseFor = null
+        load().catch((e) => { error = e.message; render() })
+      }
+      panel.querySelector('[data-count-save]').onclick = async () => {
+        const mode = panel.querySelector('input[name="countMode"]:checked')?.value || 'one'
+        const errEl = panel.querySelector('[data-snippet-err]')
+        error = ''
+        try {
+          if (mode === 'one') {
+            await CountTransactionAsExpense(openRow.id)
+          } else if (mode === 'all') {
+            await CreateExpenseRule(openRow.action, '')
+          } else {
+            const value = snippet?.value.trim() || ''
+            if ([...value].length < 3) {
+              if (errEl) {
+                errEl.hidden = false
+                errEl.textContent = 'Description snippet must be at least 3 characters.'
+              }
+              return
+            }
+            await CreateExpenseRule(openRow.action, value)
+          }
+          countExpenseFor = null
+          await load()
+          if (manageCatsOpen) paintCats(cats)
+        } catch (e) {
+          const msg = e?.message || String(e)
+          if (errEl && mode === 'snippet') {
+            errEl.hidden = false
+            errEl.textContent = msg
+            return
+          }
+          error = msg
+          await render()
+        }
+      }
+    }
     el.querySelectorAll('select[data-cat]').forEach((sel) => {
       sel.onchange = async () => {
         const id = Number(sel.dataset.cat)
@@ -552,14 +732,45 @@ async function renderActivity(main) {
 
 async function renderDebts(main) {
   const rows = await ListDebts()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localISODate()
+  const debtActions = (r) => {
+    if (pendingConfirm?.kind === 'debt-paid' && Number(pendingConfirm.id) === Number(r.id)) {
+      return confirmHTML('Mark this debt paid off? Outstanding will be set to $0.00 as of today.', 'Mark paid off')
+    }
+    if (pendingConfirm?.kind === 'debt-delete' && Number(pendingConfirm.id) === Number(r.id)) {
+      return confirmHTML('Delete this debt and its balance history? This cannot be undone.', 'Delete')
+    }
+    return `<button type="button" class="secondary" data-edit="${r.id}">Edit</button>
+      ${r.status === 'paid_off' ? '' : `<button type="button" class="secondary" data-paid="${r.id}">Mark paid off</button>`}
+      <button type="button" class="danger" data-del="${r.id}">Delete</button>`
+  }
+  const editRow = (r) => {
+    if (Number(editingDebtId) !== Number(r.id)) return ''
+    const paid = r.status === 'paid_off'
+    const fe = debtEditError && Number(debtEditError.id) === Number(r.id) ? debtEditError : null
+    const outstanding = r.outstanding && r.outstanding !== '—' ? r.outstanding : ''
+    return `<tr><td colspan="8">
+      <form class="inline-edit" data-debt-form="${r.id}">
+        <label>Notes<input name="notes" value="${esc(r.notes)}" /></label>
+        ${paid ? '' : `<label>Outstanding<input name="outstanding" value="${esc(outstanding)}" />
+          ${fe?.outstanding ? `<span class="field-error">${esc(fe.outstanding)}</span>` : ''}</label>
+        <label>As of<input name="asof" type="date" value="${today}" />
+          ${fe?.asOf ? `<span class="field-error">${esc(fe.asOf)}</span>` : ''}</label>
+        <p class="muted" data-hint hidden></p>`}
+        <div class="row tight">
+          <button type="submit" class="primary">Save</button>
+          <button type="button" class="secondary" data-cancel-edit>Cancel</button>
+        </div>
+      </form>
+    </td></tr>`
+  }
   main.innerHTML = `
     <h1>Debts</h1>
     <p class="muted">Outstanding amounts the beneficiary should see alongside trust value. Updates are dated so quarterly reports use the balance on or before quarter end.</p>
     ${error ? `<div class="error">${esc(error)}</div>` : ''}
     <div class="panel">
       <strong>Add debt</strong>
-      <div class="row" style="margin-bottom:0;margin-top:12px">
+      <div class="row tight">
         <label>Name<input id="dName" /></label>
         <label>Original amount<input id="dOrig" placeholder="$60,000.00" /></label>
         <label>Outstanding<input id="dOut" placeholder="$60,000.00" /></label>
@@ -584,57 +795,85 @@ async function renderDebts(main) {
         <td>${esc(r.dueDate || '—')}</td>
         <td>${esc(r.status === 'paid_off' ? 'Paid off' : 'Active')}</td>
         <td>${esc(r.notes)}</td>
-        <td>
-          <button type="button" class="secondary" data-upd="${r.id}">Update outstanding</button>
-          ${r.status === 'paid_off' ? '' : `<button type="button" class="secondary" data-paid="${r.id}">Mark paid off</button>`}
-          <button type="button" class="danger" data-del="${r.id}">Delete</button>
-        </td>
-      </tr>`).join('')}
+        <td>${debtActions(r)}</td>
+      </tr>${editRow(r)}`).join('')}
     </tbody></table>`
-    tbl.querySelectorAll('[data-upd]').forEach((b) => {
-      b.onclick = async () => {
-        const amt = window.prompt('New outstanding amount (e.g. $40,000.00)')
-        if (amt == null || !String(amt).trim()) return
-        const asOf = window.prompt('As of date (YYYY-MM-DD)', today)
-        if (!asOf) return
-        error = ''
-        try {
-          await AddDebtBalance(Number(b.dataset.upd), amt, asOf)
-          await render()
-        } catch (e) {
-          error = e?.message || String(e)
-          await render()
-        }
+    tbl.querySelectorAll('[data-edit]').forEach((b) => {
+      b.onclick = () => {
+        editingDebtId = Number(b.dataset.edit)
+        debtEditError = null
+        pendingConfirm = null
+        render()
       }
     })
     tbl.querySelectorAll('[data-paid]').forEach((b) => {
-      b.onclick = async () => {
-        const ok = window.confirm('Mark this debt paid off? Outstanding will be set to $0.00 as of today.')
-        if (!ok) return
-        error = ''
-        try {
-          await MarkDebtPaidOff(Number(b.dataset.paid), today)
-          await render()
-        } catch (e) {
-          error = e?.message || String(e)
-          await render()
-        }
+      b.onclick = () => {
+        pendingConfirm = { kind: 'debt-paid', id: Number(b.dataset.paid) }
+        render()
       }
     })
     tbl.querySelectorAll('[data-del]').forEach((b) => {
-      b.onclick = async () => {
-        const ok = window.confirm('Delete this debt and its balance history? This cannot be undone.')
-        if (!ok) return
+      b.onclick = () => {
+        pendingConfirm = { kind: 'debt-delete', id: Number(b.dataset.del) }
+        render()
+      }
+    })
+    const confirmKind = pendingConfirm?.kind
+    const confirmId = Number(pendingConfirm?.id)
+    bindConfirm(tbl, async () => {
+      if (confirmKind === 'debt-paid') await MarkDebtPaidOff(confirmId, localISODate())
+      if (confirmKind === 'debt-delete') await DeleteDebt(confirmId)
+    })
+    const form = tbl.querySelector('[data-debt-form]')
+    if (form) {
+      const row = rows.find((r) => Number(r.id) === Number(form.dataset.debtForm))
+      const paid = row?.status === 'paid_off'
+      const hint = form.querySelector('[data-hint]')
+      const asof = form.querySelector('[name="asof"]')
+      const showHint = () => {
+        if (!hint || !asof || !row?.outstandingAsOf) return
+        const earlier = asof.value && asof.value < row.outstandingAsOf
+        hint.hidden = !earlier
+        hint.textContent = earlier
+          ? 'This date is earlier than the current balance, so it will not change the outstanding amount.'
+          : ''
+      }
+      if (asof) asof.oninput = showHint
+      showHint()
+      form.onsubmit = async (ev) => {
+        ev.preventDefault()
+        const id = Number(form.dataset.debtForm)
         error = ''
+        debtEditError = null
         try {
-          await DeleteDebt(Number(b.dataset.del))
+          await UpdateDebt(
+            id,
+            form.querySelector('[name="notes"]').value,
+            paid ? '' : form.querySelector('[name="outstanding"]').value,
+            paid ? '' : form.querySelector('[name="asof"]').value,
+          )
+          editingDebtId = null
           await render()
         } catch (e) {
-          error = e?.message || String(e)
+          const parsed = splitDebtError(e?.message || String(e))
+          if (parsed) debtEditError = { id, ...parsed }
+          else error = e?.message || String(e)
           await render()
         }
       }
-    })
+      form.onkeydown = (ev) => {
+        if (ev.key === 'Escape') {
+          editingDebtId = null
+          debtEditError = null
+          render()
+        }
+      }
+      form.querySelector('[data-cancel-edit]').onclick = () => {
+        editingDebtId = null
+        debtEditError = null
+        render()
+      }
+    }
   }
   document.getElementById('addDebt').onclick = async () => {
     error = ''
