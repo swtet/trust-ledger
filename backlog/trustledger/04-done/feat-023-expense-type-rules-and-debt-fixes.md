@@ -337,10 +337,10 @@ Standalone Go + Wails app under `source/trust-ledger`. No Lyo HTTP or SDK. Build
 
 ## Links / Refs
 
-- Parent [epic-018](../03-in-progress/epic-018-budget-categories-debts-and-quarterly-pa.md)
-- [feat-020](../03-in-progress/feat-020-expense-categories-and-transaction-notes.md) categories and notes
-- [feat-021](../03-in-progress/feat-021-debts-register-with-dated-outstanding-ba.md) debts register
-- [feat-022](../03-in-progress/feat-022-quarterly-beneficiary-reports-and-print.md) period reports
+- Parent [epic-018](epic-018-budget-categories-debts-and-quarterly-pa.md)
+- [feat-020](feat-020-expense-categories-and-transaction-notes.md) categories and notes
+- [feat-021](feat-021-debts-register-with-dated-outstanding-ba.md) debts register
+- [feat-022](feat-022-quarterly-beneficiary-reports-and-print.md) period reports
 - `internal/classify/classify.go`, `internal/store/store.go`, `internal/store/debts.go`, `internal/store/categories.go`, `app.go`, `frontend/src/main.js`, `.github/workflows/build.yml`
 - Wails v2.13.0 macOS web view delegate: `internal/frontend/desktop/darwin/WailsContext.m` (implements `runOpenPanelWithParameters` only)
 - Developer agreement (2026-12-01): dashboard debt total is all-time latest balances; reports stay period-based; expense types are trustee rules created from the Activity row; debt notes and outstanding share one Edit form

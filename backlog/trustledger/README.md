@@ -7,9 +7,9 @@ Module id: **`trustledger`**. Pillars: ledger, reporting, workspace, platform, q
 | Id | Title | Status |
 |----|-------|--------|
 | epic-001 | Trust ledger MVP | done |
-| epic-018 | Budget categories, debts, and quarterly packets | in-progress |
+| epic-018 | Budget categories, debts, and quarterly packets | done |
 
-Phases are listed on the epic and in `01-design-refinement/.order`.
+Phases are listed on the epic.
 
 ## Plan-ready contract
 

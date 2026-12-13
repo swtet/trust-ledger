@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 title: "Budget categories, debts, and quarterly packets"
 type: epic
 priority: high
@@ -17,7 +17,7 @@ phases:
   - feat-024
 plan_ready_basis: shaped
 plan_ready_verified_at: 2026-09-03
-last_updated: 2026-12-02
+last_updated: 2026-12-13
 ---
 
 ## Open Questions / Risks
@@ -77,11 +77,11 @@ Reports
 
 ## Acceptance Criteria
 
-- [ ] All phase stories done or explicitly deferred
-- [ ] Checks in `SCHWAB ONE CHECK …` form count in expense totals
-- [ ] Trustee can categorize expenses, add notes, manage category names
-- [ ] Outstanding debts appear on quarterly reports; net available = balance − debts
-- [ ] Calendar quarter can be generated, saved in SQLite, and printed via the OS print dialog
+- [x] All phase stories done or explicitly deferred
+- [x] Checks in `SCHWAB ONE CHECK …` form count in expense totals
+- [x] Trustee can categorize expenses, add notes, manage category names
+- [x] Outstanding debts appear on quarterly reports; net available = balance − debts
+- [x] Calendar quarter can be generated, saved in SQLite, and printed via the OS print dialog
 
 ## Agent execution context
 
@@ -99,7 +99,7 @@ Solution reference: `docs/reference/epic-018.md` (epic-level) plus per-story `do
 - [docs/research/schema-notes.md](../../../docs/research/schema-notes.md)
 - Icebox [feat-012](../05-icebox/feat-012-optional-pdf-export.md) — file export remains optional; print is feat-022
 - Follow-on [feat-023](../04-done/feat-023-expense-type-rules-and-debt-fixes.md) — in-app expense types, debt notes and outstanding edit, all-time dashboard debt total
-- Follow-on [feat-024](../02-plan-ready/feat-024-activity-review-filters.md) — Activity review filters (after feat-023)
+- Follow-on [feat-024](feat-024-activity-review-filters.md) — Activity review filters (after feat-023)
 
 ## Change Log
 
@@ -108,3 +108,4 @@ Solution reference: `docs/reference/epic-018.md` (epic-level) plus per-story `do
 - 2026-12-02: Linked follow-on feat-024 (Activity review filters)
 - 2026-12-05: feat-023 implemented and closed on `feat/feat-023-expense-rules-activity-filters`
 - 2026-09-03: Implementation on branch `feat/epic-018-budget-debts-quarterly` from trustee agreement
+- 2026-12-13: Closed onto main with feat-019 through feat-024. feat-012 stays icebox.

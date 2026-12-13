@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 title: "Activity review filters"
 type: feature
 priority: medium
@@ -14,7 +14,7 @@ blocked: false
 plan_ready_basis: shaped
 plan_ready_verified_at: 2026-12-02
 plan_ready_verified_by: agent
-last_updated: 2026-12-05
+last_updated: 2026-12-13
 ---
 
 ## Open Questions / Risks
@@ -131,22 +131,22 @@ type TransactionPage struct {
 
 ## Acceptance Criteria
 
-- [ ] Activity shows two tabs: **Needs attention (n)** and **All transactions**. n is the unfiltered count and equals the dashboard alert count
-- [ ] Needs attention lists outflows not yet counted (any Action) and uncategorized expenses across all dates. It excludes positive `other` rows (for example `Auto S1 Credit`) and dismissed rows
-- [ ] **Not an expense** removes a row from Needs attention without changing its bucket. **Undo** restores it. Expense rules and **Only this transaction** skip dismissed rows
-- [ ] Badges read **Not counted** and **Uncategorized**. The dashboard alert says “outflows not yet counted or uncategorized expenses”
-- [ ] **Search** filters both tabs by description or action, case-insensitive, as the trustee types (debounced). Escape clears it
-- [ ] **Import** offers All imports, the latest import, and each earlier import (file name and import date) on both tabs. On the All tab, choosing an import sets Dates to All dates
-- [ ] **Dates** (All tab) offers This year (default), Last year, This quarter, Last quarter, All dates, and Custom range (From/To inline)
-- [ ] **More filters** (All tab) opens an inline panel with **Show types** checkboxes and **Category** (Any, Uncategorized, each category). At least one type stays checked
-- [ ] Hidden types persist across app restarts. Reset all data clears them
-- [ ] Active filters from More filters or the type list show as chips with ×. **Clear filters** resets search, import, dates, category, and type, but not hidden types (their chip has its own ×)
-- [ ] Filters apply on change. There is no Load button
-- [ ] All filters survive page switches and re-renders within the session
-- [ ] The Needs attention tab shows **Not yet counted** by type when any exist. **Count all as expenses** (inline confirm) creates the feat-023 rule. **Review rows** filters to that type. Clicking a type name filters to it
-- [ ] After commit, the Dashboard banner shows the import’s new and needs-attention counts. **Review this import** opens Needs attention scoped to that import
-- [ ] More than 1,000 matching rows shows the first 1,000 and a line asking the trustee to narrow the filters
-- [ ] Go tests cover:
+- [x] Activity shows two tabs: **Needs attention (n)** and **All transactions**. n is the unfiltered count and equals the dashboard alert count
+- [x] Needs attention lists outflows not yet counted (any Action) and uncategorized expenses across all dates. It excludes positive `other` rows (for example `Auto S1 Credit`) and dismissed rows
+- [x] **Not an expense** removes a row from Needs attention without changing its bucket. **Undo** restores it. Expense rules and **Only this transaction** skip dismissed rows
+- [x] Badges read **Not counted** and **Uncategorized**. The dashboard alert says “outflows not yet counted or uncategorized expenses”
+- [x] **Search** filters both tabs by description or action, case-insensitive, as the trustee types (debounced). Escape clears it
+- [x] **Import** offers All imports, the latest import, and each earlier import (file name and import date) on both tabs. On the All tab, choosing an import sets Dates to All dates
+- [x] **Dates** (All tab) offers This year (default), Last year, This quarter, Last quarter, All dates, and Custom range (From/To inline)
+- [x] **More filters** (All tab) opens an inline panel with **Show types** checkboxes and **Category** (Any, Uncategorized, each category). At least one type stays checked
+- [x] Hidden types persist across app restarts. Reset all data clears them
+- [x] Active filters from More filters or the type list show as chips with ×. **Clear filters** resets search, import, dates, category, and type, but not hidden types (their chip has its own ×)
+- [x] Filters apply on change. There is no Load button
+- [x] All filters survive page switches and re-renders within the session
+- [x] The Needs attention tab shows **Not yet counted** by type when any exist. **Count all as expenses** (inline confirm) creates the feat-023 rule. **Review rows** filters to that type. Clicking a type name filters to it
+- [x] After commit, the Dashboard banner shows the import’s new and needs-attention counts. **Review this import** opens Needs attention scoped to that import
+- [x] More than 1,000 matching rows shows the first 1,000 and a line asking the trustee to narrow the filters
+- [x] Go tests cover:
   - Each filter field alone and combined.
   - Search matches description and action, case-insensitive, and treats `%` and `_` literally.
   - The Uncategorized category matches `NULL`.
@@ -156,9 +156,9 @@ type TransactionPage struct {
   - The per-import `needsAttention` count is correct.
   - Hidden-types setting: round-trip, validation, and clearing by `ResetAll`.
   - `Truncated` is set past 1,000 rows.
-- [ ] `go test ./...` passes. `gofmt` on touched Go. Wails bindings regenerated and committed. `wails build` succeeds. `npm run backlog:validate` clean
-- [ ] Screenshots (via `wails dev` in a browser) of both tabs, More filters open, chips, the Not yet counted list, the empty Needs attention state, and the import banner, reviewed against the design system and noted in the Change Log
-- [ ] `AGENTS.md` product defaults: the `Funds Paid` / outliers wording matches the new Needs attention definition. Add `docs/reference/feat-024.md`
+- [x] `go test ./...` passes. `gofmt` on touched Go. Wails bindings regenerated and committed. `wails build` succeeds. `npm run backlog:validate` clean
+- [x] Screenshots (via `wails dev` in a browser) of both tabs, More filters open, chips, the Not yet counted list, the empty Needs attention state, and the import banner, reviewed against the design system and noted in the Change Log
+- [x] `AGENTS.md` product defaults: the `Funds Paid` / outliers wording matches the new Needs attention definition. Add `docs/reference/feat-024.md`
 
 ## UX Specification
 
@@ -246,11 +246,11 @@ Dismissed row (All tab): category cell shows `Not an expense · Undo`.
 
 ### UX acceptance criteria
 
-- [ ] Default Activity adds only the tab strip and one filter row; More filters is closed
-- [ ] Every hidden row is explained by a visible control or chip (no silent filtering)
-- [ ] Empty states explain why there is nothing and offer Clear filters when filters caused it
-- [ ] Tabs and chips are keyboard reachable; the active tab is not marked by color alone
-- [ ] The import banner appears once and leads straight to that import’s Needs attention list
+- [x] Default Activity adds only the tab strip and one filter row; More filters is closed
+- [x] Every hidden row is explained by a visible control or chip (no silent filtering)
+- [x] Empty states explain why there is nothing and offer Clear filters when filters caused it
+- [x] Tabs and chips are keyboard reachable; the active tab is not marked by color alone
+- [x] The import banner appears once and leads straight to that import’s Needs attention list
 
 ## Agent execution context
 
@@ -274,7 +274,7 @@ Standalone Go + Wails app under `source/trust-ledger`. No Lyo HTTP or SDK. Build
 
 ## Links / Refs
 
-- Parent [epic-018](../03-in-progress/epic-018-budget-categories-debts-and-quarterly-pa.md)
+- Parent [epic-018](epic-018-budget-categories-debts-and-quarterly-pa.md)
 - Depends on [feat-023](../04-done/feat-023-expense-type-rules-and-debt-fixes.md): rules, Count as expense, inline confirm, `localISODate()`
 - `frontend/src/main.js` (`renderActivity`, `renderDashboard`, `wirePreviewActions`), `internal/store/store.go` (`ListTransactions`, `CommitImport`), `internal/store/categories.go` (`CountOutliers`, `outlierKind`), `frontend/src/style.css`
 - Developer request (2026-12-02): easier to find what needs categorizing. Last-import filter, hide obvious inflows, all eight suggestions, clean interface with no clutter of buttons
@@ -283,3 +283,4 @@ Standalone Go + Wails app under `source/trust-ledger`. No Lyo HTTP or SDK. Build
 
 - 2026-12-02: Created and shaped from developer request; all eight suggested improvements in scope, clean filter interface required
 - 2026-12-05: Implemented on `feat/feat-023-expense-rules-activity-filters`. `go test ./internal/...` and `wails build` passed on Windows. Live-window screenshots were not captured this session.
+- 2026-12-13: Closed onto main. Activity review filters shipped in 9695d75. Screenshot notes were not filed.

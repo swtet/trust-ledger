@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 title: "Expense categories and transaction notes on Activity"
 type: feature
 priority: high
@@ -13,7 +13,7 @@ depends_on:
 blocked: false
 plan_ready_basis: shaped
 plan_ready_verified_at: 2026-09-03
-last_updated: 2026-09-03
+last_updated: 2026-12-13
 ---
 
 ## Open Questions / Risks
@@ -55,13 +55,13 @@ ResetAll reseeds categories.
 
 ## Acceptance Criteria
 
-- [ ] Seeded categories present on fresh DB; Uncategorized cannot be deleted
-- [ ] Trustee can add, rename, and delete categories (delete reassigns to Uncategorized after confirm)
-- [ ] Activity lets trustee set category (expenses) and note (any row); persists and reloads
-- [ ] New imported expenses default to Uncategorized
-- [ ] Uncategorized expenses count as outliers together with unrecognized Funds Paid
-- [ ] `PeriodTotals` returns expense totals by category
-- [ ] Tests: seed, rename uniqueness, delete reassign, default category on import, notes round-trip
+- [x] Seeded categories present on fresh DB; Uncategorized cannot be deleted
+- [x] Trustee can add, rename, and delete categories (delete reassigns to Uncategorized after confirm)
+- [x] Activity lets trustee set category (expenses) and note (any row); persists and reloads
+- [x] New imported expenses default to Uncategorized
+- [x] Uncategorized expenses count as outliers together with unrecognized Funds Paid
+- [x] `PeriodTotals` returns expense totals by category
+- [x] Tests: seed, rename uniqueness, delete reassign, default category on import, notes round-trip
 
 ## UX Specification
 
@@ -100,9 +100,9 @@ table...
 
 ### UX acceptance criteria
 
-- [ ] Categories are not a left-nav item
-- [ ] Empty note is allowed; Uncategorized is visible as a real option
-- [ ] Outlier badge for uncategorized expenses: text “Uncategorized”, not color-only
+- [x] Categories are not a left-nav item
+- [x] Empty note is allowed; Uncategorized is visible as a real option
+- [x] Outlier badge for uncategorized expenses: text “Uncategorized”, not color-only
 
 ## Agent execution context
 
@@ -127,3 +127,4 @@ SQLite migration + Wails bindings. Update `frontend/wailsjs/go/main/App.js` and 
 
 - 2026-09-03: Created and shaped
 - 2026-09-03: Implemented on shared epic branch
+- 2026-12-13: Closed onto main. Categories, notes, and category totals are in the app.

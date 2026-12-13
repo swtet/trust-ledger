@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 title: "Classify Schwab One checks as expenses and highlight outliers"
 type: feature
 priority: high
@@ -12,7 +12,7 @@ depends_on: []
 blocked: false
 plan_ready_basis: shaped
 plan_ready_verified_at: 2026-09-03
-last_updated: 2026-09-03
+last_updated: 2026-12-13
 ---
 
 ## Open Questions / Risks
@@ -58,12 +58,12 @@ Feat-020 adds `uncategorized` for expense rows on the Uncategorized category.
 
 ## Acceptance Criteria
 
-- [ ] `Funds Paid` + Schwab One check description classifies as `expense` and is included in period expense cents
-- [ ] `Funds Paid` that does not match the check pattern stays `other` and is **not** in expense totals
-- [ ] Existing DB rows reclassify on open
-- [ ] Tests cover spacing/case variants and a non-check Funds Paid
-- [ ] Activity highlights unrecognized Funds Paid; Dashboard shows a count and can open that filter
-- [ ] Empty Activity still shows guidance (no blank table)
+- [x] `Funds Paid` + Schwab One check description classifies as `expense` and is included in period expense cents
+- [x] `Funds Paid` that does not match the check pattern stays `other` and is **not** in expense totals
+- [x] Existing DB rows reclassify on open
+- [x] Tests cover spacing/case variants and a non-check Funds Paid
+- [x] Activity highlights unrecognized Funds Paid; Dashboard shows a count and can open that filter
+- [x] Empty Activity still shows guidance (no blank table)
 
 ## UX Specification
 
@@ -95,8 +95,8 @@ Dashboard: existing stats; below stats, optional alert panel (border `--color-bo
 
 ### UX acceptance criteria
 
-- [ ] Zero outliers: no alarm panel on Dashboard
-- [ ] Activity empty filter explains what will appear later
+- [x] Zero outliers: no alarm panel on Dashboard
+- [x] Activity empty filter explains what will appear later
 
 ## Agent execution context
 
@@ -123,3 +123,4 @@ Go classify + store + thin Wails UI. No HTTP/SDK.
 
 - 2026-09-03: Created and shaped
 - 2026-09-03: Implemented on shared epic branch
+- 2026-12-13: Closed onto main. Schwab One checks classify as expenses; other Funds Paid stay other.

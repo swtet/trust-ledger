@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 title: "Debts register with dated outstanding balances"
 type: feature
 priority: high
@@ -13,7 +13,7 @@ depends_on:
 blocked: false
 plan_ready_basis: shaped
 plan_ready_verified_at: 2026-09-03
-last_updated: 2026-09-03
+last_updated: 2026-12-13
 ---
 
 ## Open Questions / Risks
@@ -47,14 +47,14 @@ Creating a debt requires initial outstanding + as-of date. Updates append a new 
 
 ## Acceptance Criteria
 
-- [ ] Left nav includes **Debts** between Activity and Reports
-- [ ] Trustee can add a debt (name, original, outstanding, as-of, optional due date, notes)
-- [ ] Trustee can record a new outstanding amount with as-of date
-- [ ] Trustee can mark paid off (outstanding 0)
-- [ ] `OutstandingAsOf(date)` returns latest balance on/before date; debts with no balance on/before date are omitted
-- [ ] Empty Debts page explains why to add debts (beneficiary reporting) + primary **Add debt**
-- [ ] Delete debt: confirm; removes debt and its balance history
-- [ ] Tests cover dated lookup (two balances, pick the right one) and omit-if-no-as-of
+- [x] Left nav includes **Debts** between Activity and Reports
+- [x] Trustee can add a debt (name, original, outstanding, as-of, optional due date, notes)
+- [x] Trustee can record a new outstanding amount with as-of date
+- [x] Trustee can mark paid off (outstanding 0)
+- [x] `OutstandingAsOf(date)` returns latest balance on/before date; debts with no balance on/before date are omitted
+- [x] Empty Debts page explains why to add debts (beneficiary reporting) + primary **Add debt**
+- [x] Delete debt: confirm; removes debt and its balance history
+- [x] Tests cover dated lookup (two balances, pick the right one) and omit-if-no-as-of
 
 ## UX Specification
 
@@ -95,9 +95,9 @@ Add form: one panel, not nested cards. Amounts mono, right-aligned.
 
 ### UX acceptance criteria
 
-- [ ] Empty state is not a blank table
-- [ ] Primary action is Add debt
-- [ ] Status “Paid off” is text, not color-only
+- [x] Empty state is not a blank table
+- [x] Primary action is Add debt
+- [x] Status “Paid off” is text, not color-only
 
 ## Agent execution context
 
@@ -121,3 +121,4 @@ No HTTP. New Wails methods + frontend page `debts`.
 
 - 2026-09-03: Created and shaped
 - 2026-09-03: Implemented on shared epic branch
+- 2026-12-13: Closed onto main. Dated debt register is in the app. Correcting an earlier as-of date is a follow-up.

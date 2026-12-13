@@ -10,7 +10,7 @@ Activity has two tabs. Needs attention is every outflow not yet counted as an ex
 
 ## Backlog
 
-- Item: [feat-024](../../backlog/trustledger/03-in-progress/feat-024-activity-review-filters.md)
+- Item: [feat-024](../../backlog/trustledger/04-done/feat-024-activity-review-filters.md)
 
 ## Decisions
 

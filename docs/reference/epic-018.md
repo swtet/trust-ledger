@@ -10,7 +10,7 @@ Trust Ledger now treats Schwab One checks (`Funds Paid` + check description) as 
 
 ## Backlog
 
-- Epic: `backlog/trustledger/03-in-progress/epic-018-budget-categories-debts-and-quarterly-pa.md`
+- Epic: `backlog/trustledger/04-done/epic-018-budget-categories-debts-and-quarterly-pa.md`
 - Children: feat-019, feat-020, feat-021, feat-022
 
 ## Decisions

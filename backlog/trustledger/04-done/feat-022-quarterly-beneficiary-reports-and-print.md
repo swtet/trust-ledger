@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 title: "Quarterly beneficiary reports and print to PDF"
 type: feature
 priority: high
@@ -13,7 +13,7 @@ depends_on:
 blocked: false
 plan_ready_basis: shaped
 plan_ready_verified_at: 2026-09-03
-last_updated: 2026-09-03
+last_updated: 2026-12-13
 ---
 
 ## Open Questions / Risks
@@ -40,12 +40,12 @@ Replace “always latest snapshot” for **this report** with: latest `balance_s
 
 ## Acceptance Criteria
 
-- [ ] Trustee can generate Q1–Q4 of a year with one control (current / previous / pick)
-- [ ] Preview shows income, contributions, expense rollup, expenses by category (incl. Uncategorized), debts as of quarter end, balance as of, net available when balance exists
-- [ ] Save stores full payload; Open shows snapshot, not live recompute
-- [ ] Print hides chrome and is readable on paper; user uses OS Save as PDF
-- [ ] Uncategorized expenses still appear so category lines tie to expense total
-- [ ] Tests: quarter date bounds; debts as-of vs later update; net available math; saved payload includes new fields
+- [x] Trustee can generate Q1–Q4 of a year with one control (current / previous / pick)
+- [x] Preview shows income, contributions, expense rollup, expenses by category (incl. Uncategorized), debts as of quarter end, balance as of, net available when balance exists
+- [x] Save stores full payload; Open shows snapshot, not live recompute
+- [x] Print hides chrome and is readable on paper; user uses OS Save as PDF
+- [x] Uncategorized expenses still appear so category lines tie to expense total
+- [x] Tests: quarter date bounds; debts as-of vs later update; net available math; saved payload includes new fields
 
 ## UX Specification
 
@@ -90,9 +90,9 @@ Print: `@media print` hide `nav` and page buttons; packet full width.
 
 ### UX acceptance criteria
 
-- [ ] Current quarter is the default selection
-- [ ] Print view does not include left nav
-- [ ] Empty category/debt sections use sentence guidance, not blank tables
+- [x] Current quarter is the default selection
+- [x] Print view does not include left nav
+- [x] Empty category/debt sections use sentence guidance, not blank tables
 
 ## Agent execution context
 
@@ -119,3 +119,4 @@ Extend `SavePeriodReport` payload. `GetPeriodTotals(from,to)` should use balance
 
 - 2026-09-03: Created and shaped
 - 2026-09-03: Implemented on shared epic branch
+- 2026-12-13: Closed onto main. Print / Save as PDF opens the Mac print panel (a241f7a).
