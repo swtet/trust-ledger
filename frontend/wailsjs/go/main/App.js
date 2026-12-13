@@ -102,6 +102,10 @@ export function PreviewImportPath(arg1) {
   return window['go']['main']['App']['PreviewImportPath'](arg1);
 }
 
+export function PrintReport() {
+  return window['go']['main']['App']['PrintReport']();
+}
+
 export function QueryTransactions(arg1) {
   return window['go']['main']['App']['QueryTransactions'](arg1);
 }

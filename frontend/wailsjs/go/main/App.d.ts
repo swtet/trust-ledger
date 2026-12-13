@@ -53,6 +53,8 @@ export function PickImportFile():Promise<string>;
 
 export function PreviewImportPath(arg1:string):Promise<main.ImportPreviewResult>;
 
+export function PrintReport():Promise<void>;
+
 export function QueryTransactions(arg1:store.TransactionFilter):Promise<store.TransactionPage>;
 
 export function RenameCategory(arg1:number,arg2:string):Promise<void>;

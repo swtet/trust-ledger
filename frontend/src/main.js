@@ -35,6 +35,7 @@ import {
   GetActivityHiddenBuckets,
   SetActivityHiddenBuckets,
   GetQuarterBounds,
+  PrintReport,
 } from '../wailsjs/go/main/App.js'
 
 const appEl = document.getElementById('app')
@@ -1298,7 +1299,16 @@ async function renderReports(main) {
   paintSaved()
   const wirePrint = () => {
     const btn = document.getElementById('printPacket')
-    if (btn) btn.onclick = () => window.print()
+    if (btn) {
+      btn.onclick = async () => {
+        try {
+          await PrintReport()
+        } catch (e) {
+          error = e?.message || String(e)
+          await render()
+        }
+      }
+    }
   }
   document.getElementById('preview').onclick = async () => {
     const from = document.getElementById('from').value

@@ -269,6 +269,15 @@ func (a *App) SavePeriodReport(title, periodKind, from, to string) (*store.Saved
 	return a.store.SaveReport(title, periodKind, from, to, totals, txns)
 }
 
+// PrintReport opens the system print dialog for the on-screen report.
+// The Mac web view ignores window.print(), so the button must call this.
+func (a *App) PrintReport() {
+	if a.ctx == nil {
+		return
+	}
+	runtime.WindowPrint(a.ctx)
+}
+
 func (a *App) ListSavedReports() ([]store.SavedReport, error) {
 	if err := a.requireStore(); err != nil {
 		return nil, err
